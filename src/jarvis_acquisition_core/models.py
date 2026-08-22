@@ -365,6 +365,25 @@ class ChampionRecord(Base):
     )
 
 
+class ChampionRouteMemberRecord(Base):
+    __tablename__ = "champion_route_members"
+    __table_args__ = (
+        UniqueConstraint("champion_id", "listing_id", name="uq_champion_route_listing"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4_str)
+    champion_id: Mapped[str] = mapped_column(ForeignKey("champions.id"), index=True)
+    listing_id: Mapped[str] = mapped_column(ForeignKey("listings.id"), index=True)
+    score_id: Mapped[str] = mapped_column(ForeignKey("candidate_scores.id"))
+    source_profile_id: Mapped[str] = mapped_column(ForeignKey("search_profiles.id"), index=True)
+    roles: Mapped[list[str]] = mapped_column(JSON, default=list)
+    landed_cost_low: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    landed_cost_high: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    confidence: Mapped[float] = mapped_column(Float)
+    risk_score: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ChampionHistoryRecord(Base):
     __tablename__ = "champion_history"
 

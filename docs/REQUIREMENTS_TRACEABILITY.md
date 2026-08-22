@@ -4,14 +4,17 @@ This matrix was written before implementation and is the acceptance map for the 
 
 | Requirement group | Design owner | Evidence |
 |---|---|---|
-| Marketplace abstraction and eBay UK | `marketplaces/` | adapter contract, official Browse API client, mock tests |
+| Marketplace abstraction and eBay UK | `marketplaces/` | adapter contract, official Browse API client, bounded multi-page and retry-count mock tests |
+| Detail-before-assessment discovery | scan coordinator | summary prefilter/dedupe followed by `get_item`; detail-only evidence and one-final-score regression test |
 | No-credential startup | configuration and provider factories | health/API/dashboard/CLI smoke tests |
 | Profiles and build progression | YAML profile loader, build requirements | schema validation and seed-profile tests |
 | Ingest, history, dedupe, relists | ingestion service and listing events | database integration tests |
 | Hardware parsing and knowledge | parser plus YAML knowledge base | all required component classes, declared-component values, fixture cases, and provenance records |
 | Economics and landed uncertainty | economics engine | range/equivalent-build/auction tests |
 | Separate scores, blockers, verdicts | scoring engine | twelve mandatory fixture cases |
-| Champion eligibility/history/fallback | champion service | uncertain challenger and stale fallback tests |
+| Champion eligibility/history/fallback | champion service | uncertain challenger, member loss, stale and cross-profile fallback tests |
+| Composite core-route optimisation | champion service and route-member table | live board + CPU and board + CPU + ECC cost/evidence tests; bundle/donor competition test |
+| Bare-platform completeness | category policy | board-only and CPU-only core rejection regression tests |
 | Optional AI/manual/vision | AI port, Responses provider, reasoning packets | schema, injection, provider fallback tests |
 | AI audit and cost gating | reasoning service and AI assessment table | persisted prompt/model/input hash/usage |
 | Seller questions/replies/negotiation | review service | drafts only; audited manual reply import |

@@ -16,8 +16,9 @@ Cooke Automation Systems — **Practical software. Properly engineered.**
 
 ## What works
 
-- Official, read-only eBay Browse API search with OAuth client credentials, bounded retry,
-  backoff, rate-limit status, caching, and no credential requirement at startup.
+- Official, read-only eBay Browse API search with OAuth client credentials, bounded pagination,
+  summary prefilter/deduplication, item-detail enrichment, bounded retry, backoff, rate-limit
+  status, caching, and no credential requirement at startup.
 - First-class manual imports for Gumtree, Facebook Marketplace, Alibaba/AliExpress, collection
   finds, screenshots/notes, and unsupported sources—through the same evaluation engine.
 - Persistent SQLAlchemy/Alembic schema for profiles, queries, runs, sellers, listings, images,
@@ -30,9 +31,11 @@ Cooke Automation Systems — **Practical software. Properly engineered.**
   conservative salvage, completion cost, and maximum sensible auction bid.
 - Separate deal, JARVIS-fit, seller-confidence, compatibility, evidence, risk, opportunity-cost,
   and overall scores with hard blockers and explainable verdicts.
-- Champion Ledger with potential/verified challengers, evidence/freshness eligibility, transition
-  history, cumulative savings, freeze support, stale/unavailable fallback, and immediate
-  consideration of marketplace and manual candidates through the same policy.
+- Champion Ledger with potential/verified challengers, evidence/freshness eligibility, true live
+  motherboard + CPU and motherboard + CPU + ECC composite routes, direct bundle/donor
+  competition, relational route membership, transition history, cumulative savings, freeze
+  support, stale/unavailable fallback, and immediate consideration of marketplace and manual
+  candidates through the same policy.
 - Optional schema-constrained OpenAI Responses API analysis and vision, plus JSON/Markdown manual
   reasoning packets and validated imports when API usage is off.
 - Console and Telegram notification providers with a durable outbox, deduplication, quiet periods,
@@ -77,6 +80,8 @@ All settings are portable environment variables. The complete annotated set is i
 | `JARVIS_ACQ_API_ADMIN_TOKEN` | for non-loopback writes | bearer or `X-Admin-Token` protection |
 | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` | only for live scans | eBay production application credentials |
 | `EBAY_MARKETPLACE_ID` | no | defaults to `EBAY_GB` |
+| `JARVIS_ACQ_EBAY_SEARCH_PAGE_SIZE`, `JARVIS_ACQ_EBAY_SEARCH_MAX_PAGES` | no | bounded eBay summary discovery |
+| `JARVIS_ACQ_EBAY_DETAIL_ENRICHMENT_LIMIT` | no | maximum plausible item-detail calls per query |
 | `AI_MODE` | no | `off`, `manual`, or `openai` (`local` reserved) |
 | `OPENAI_API_KEY` | only for `AI_MODE=openai` | optional Responses API credential |
 | `OPENAI_MODEL`, `OPENAI_LIGHT_MODEL` | only for OpenAI | configured model IDs; not embedded in domain policy |
@@ -100,7 +105,9 @@ excluded from Git, and omitted from backups.
 ```
 
 Search ordering rotates across exact, family, bundle, donor, badly described, and validated
-AI-suggested layers. It never scrapes eBay pages or bypasses authentication.
+AI-suggested layers. Search summaries are never final evidence: bounded plausible results are
+retrieved through the official item-detail endpoint before assessment. The service never scrapes
+eBay pages or bypasses authentication.
 
 ## Telegram setup
 
@@ -183,9 +190,11 @@ JARVIS_ACQ_DATABASE_URL=sqlite:///./data/migration-check.sqlite3 .venv/bin/jarvi
 ```
 
 Tests require no secrets and make no real marketplace writes. Mandatory fixtures cover Rev1,
-verified/unknown Rev2, donor economics, legacy false bargains, vendor lock, opportunity cost,
-high-VRAM GPU, misleading variants, auction limits, stale champions, weak AI image confidence,
-prompt injection, provider fallbacks, REST, CLI, migration, and backup behavior.
+verified/unknown Rev2, board-only/CPU-only core rejection, live composite routes, bundle/donor
+competition, paginated/detail-enriched eBay discovery, donor economics, legacy false bargains,
+vendor lock, opportunity cost, high-VRAM GPU, misleading variants, auction limits, stale
+champions, weak AI image confidence, prompt injection, provider fallbacks, REST, CLI, migration,
+and backup behavior.
 
 ## Deployment, backup, restore, and upgrade
 

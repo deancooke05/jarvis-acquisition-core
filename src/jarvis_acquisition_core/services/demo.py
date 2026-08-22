@@ -138,6 +138,34 @@ async def seed_demo_database(settings: Settings, database_path: Path) -> int:
         ),
         ListingInput(
             marketplace=Marketplace.MANUAL,
+            marketplace_listing_id="demo-unlocked-7402",
+            canonical_url="https://example.com/demo-unlocked-7402",
+            profile_id="epyc_rome_cpu",
+            title="AMD EPYC 7402 production CPU tested working",
+            raw_description="Tested production EPYC 7402. Seller confirms PSB unlocked CPU.",
+            item_price=Decimal("80"),
+            shipping_cost=Decimal("5"),
+            condition=Condition.USED,
+            seller=_seller("Demo CPU specialist", 920),
+            item_location="United Kingdom",
+            last_verified=now,
+        ),
+        ListingInput(
+            marketplace=Marketplace.MANUAL,
+            marketplace_listing_id="demo-ecc-128",
+            canonical_url="https://example.com/demo-ecc-128",
+            profile_id="ecc_ddr4_ram",
+            title="128GB ECC DDR4 RDIMM 4 x 32GB tested",
+            raw_description="4 x 32GB ECC DDR4 RDIMM modules, tested and working.",
+            item_price=Decimal("110"),
+            shipping_cost=Decimal("5"),
+            condition=Condition.USED,
+            seller=_seller("Demo memory seller", 1100),
+            item_location="United Kingdom",
+            last_verified=now,
+        ),
+        ListingInput(
+            marketplace=Marketplace.MANUAL,
             marketplace_listing_id="demo-hba",
             canonical_url="https://example.com/demo-hba",
             profile_id="hba",
@@ -245,6 +273,12 @@ async def seed_demo_database(settings: Settings, database_path: Path) -> int:
                         container.champions.consider(
                             session, result.listing, score, profile, category
                         )
+        with container.database.session() as session:
+            core_profile = container.profiles.get("jarvis_core_platform")
+            if core_profile is not None:
+                container.champions.optimise_composite_routes(
+                    session, core_profile, container.profiles
+                )
         return len(cases)
     finally:
         await container.close()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 
 from .enums import ComponentDisposition, CostConfidence, ListingType
@@ -102,7 +103,10 @@ def calculate_economics(
     else:
         assumptions.append("Shipping is unknown and is not treated as zero.")
 
-    domestic = bool(listing.item_location and "united kingdom" in listing.item_location.casefold())
+    domestic = bool(
+        listing.item_location
+        and re.search(r"(?i)(?:\bunited kingdom\b|\bGB\b|\bUK\b)", listing.item_location)
+    )
     import_cost = MoneyEstimate(low=ZERO, high=ZERO, confidence=CostConfidence.KNOWN)
     tax_cost = MoneyEstimate(low=ZERO, high=ZERO, confidence=CostConfidence.KNOWN)
     if listing.import_estimate_low is not None:

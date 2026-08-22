@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -16,11 +17,13 @@ from ..marketplaces.base import (
     MarketplaceAdapter,
     MarketplaceError,
     MarketplaceItemUnavailable,
+    MarketplaceRateLimited,
     SearchRequest,
 )
 from ..models import (
     CandidateScoreRecord,
     ChampionRecord,
+    ChampionRouteMemberRecord,
     ListingEventRecord,
     ListingRecord,
     SearchProfileRecord,
@@ -28,7 +31,7 @@ from ..models import (
     SearchRunRecord,
 )
 from ..notifications.base import NotificationProvider
-from ..schemas import SearchProfile
+from ..schemas import ListingInput, SearchProfile
 from .champions import ChampionService
 from .ingestion import ingest_listing
 from .notifications import deliver_notification, format_candidate_alert, queue_notification
@@ -68,6 +71,9 @@ class ScanCoordinator:
         public_base_url: str,
         quiet_minutes: int,
         max_queries_per_profile: int = 10,
+        search_page_size: int = 100,
+        search_max_pages: int = 3,
+        detail_enrichment_limit: int = 75,
     ) -> None:
         self.database = database
         self.adapter = adapter
@@ -79,7 +85,29 @@ class ScanCoordinator:
         self.public_base_url = public_base_url.rstrip("/")
         self.quiet_minutes = quiet_minutes
         self.max_queries_per_profile = max_queries_per_profile
+        self.search_page_size = search_page_size
+        self.search_max_pages = search_max_pages
+        self.detail_enrichment_limit = detail_enrichment_limit
         self._lock = asyncio.Lock()
+
+    @staticmethod
+    def _plausible_summary(title: str, profile: SearchProfile) -> bool:
+        text = title.casefold()
+        if any(term.casefold() in text for term in profile.reject_terms):
+            return False
+        anchors = " ".join(
+            [
+                profile.category,
+                *profile.required_capabilities,
+                *profile.synonyms,
+                *profile.aliases,
+                *profile.known_compatible,
+                *(query for _, query in profile.iter_queries()),
+            ]
+        )
+        anchor_tokens = set(re.findall(r"[a-z0-9]{4,}", anchors.casefold()))
+        title_tokens = set(re.findall(r"[a-z0-9]{4,}", text))
+        return bool(anchor_tokens & title_tokens)
 
     @property
     def running(self) -> bool:
@@ -147,13 +175,49 @@ class ScanCoordinator:
                     ListingRecord.marketplace == self.adapter.name,
                 )
             ).all()
-            champion_sources = [
-                (listing.id, listing.marketplace_listing_id) for listing in champion_listings
-            ]
-        for listing_id, marketplace_listing_id in champion_sources:
+            route_sources = session.execute(
+                select(
+                    ListingRecord.id,
+                    ListingRecord.marketplace_listing_id,
+                    ChampionRouteMemberRecord.source_profile_id,
+                )
+                .join(
+                    ChampionRouteMemberRecord,
+                    ChampionRouteMemberRecord.listing_id == ListingRecord.id,
+                )
+                .join(
+                    ChampionRecord,
+                    ChampionRecord.id == ChampionRouteMemberRecord.champion_id,
+                )
+                .where(
+                    ChampionRecord.profile_id == profile.id,
+                    ListingRecord.marketplace == self.adapter.name,
+                )
+            ).all()
+            champion_sources = list(
+                {
+                    **{
+                        listing.id: (
+                            listing.id,
+                            listing.marketplace_listing_id,
+                            profile.id,
+                        )
+                        for listing in champion_listings
+                    },
+                    **{
+                        listing_id: (
+                            listing_id,
+                            marketplace_listing_id,
+                            source_profile_id,
+                        )
+                        for listing_id, marketplace_listing_id, source_profile_id in route_sources
+                    },
+                }.values()
+            )
+        for listing_id, marketplace_listing_id, source_profile_id in champion_sources:
             try:
                 refreshed = await self.adapter.get_item(
-                    marketplace_listing_id, profile_id=profile.id
+                    marketplace_listing_id, profile_id=source_profile_id
                 )
             except MarketplaceItemUnavailable:
                 with self.database.session() as session:
@@ -182,10 +246,11 @@ class ScanCoordinator:
                 )
             else:
                 with self.database.session() as session:
+                    source_profile = self.profiles.get(source_profile_id, profile)
                     ingest_listing(
                         session,
                         refreshed,
-                        profile,
+                        source_profile,
                         self.knowledge,
                         actor="CHAMPION_REVERIFY",
                     )
@@ -201,7 +266,7 @@ class ScanCoordinator:
                     )
                 )
                 lost_listing_id = before.listing_id if before else None
-                decision = self.champions.reconcile(session, profile, category)
+                decision = self.champions.reconcile(session, profile, category, self.profiles)
                 if not decision.changed or lost_listing_id is None:
                     continue
                 profile_counts["champions"] += 1
@@ -243,7 +308,12 @@ class ScanCoordinator:
         for query in queries:
             try:
                 response = await self.adapter.search(
-                    SearchRequest(query=query.query_text, profile_id=profile.id)
+                    SearchRequest(
+                        query=query.query_text,
+                        profile_id=profile.id,
+                        limit=self.search_page_size,
+                        max_pages=self.search_max_pages,
+                    )
                 )
             except Exception as exc:
                 errors.append({"query": query.query_text, "error": str(exc)[:500]})
@@ -260,14 +330,84 @@ class ScanCoordinator:
             query_challengers = 0
             query_champions = 0
             query_false = 0
-            for listing_input in response.listings:
+            summaries = []
+            for listing_summary in response.listings:
                 dedupe_identity = (
-                    listing_input.marketplace.value,
-                    listing_input.marketplace_listing_id,
+                    listing_summary.marketplace.value,
+                    listing_summary.marketplace_listing_id,
                 )
                 if dedupe_identity in seen:
                     continue
                 seen.add(dedupe_identity)
+                summaries.append(listing_summary)
+            with self.database.session() as session:
+                known_marketplace_ids = (
+                    set(
+                        session.scalars(
+                            select(ListingRecord.marketplace_listing_id).where(
+                                ListingRecord.marketplace == self.adapter.name,
+                                ListingRecord.marketplace_listing_id.in_(
+                                    [item.marketplace_listing_id for item in summaries]
+                                ),
+                            )
+                        ).all()
+                    )
+                    if summaries
+                    else set()
+                )
+            prioritised_summaries = sorted(
+                summaries,
+                key=lambda item: item.marketplace_listing_id not in known_marketplace_ids,
+            )
+            detailed_listings: list[ListingInput] = []
+            for listing_summary in prioritised_summaries:
+                is_known = listing_summary.marketplace_listing_id in known_marketplace_ids
+                if not is_known and not self._plausible_summary(listing_summary.title, profile):
+                    continue
+                if len(detailed_listings) >= self.detail_enrichment_limit:
+                    break
+                try:
+                    summary.api_usage[self.adapter.name] = (
+                        summary.api_usage.get(self.adapter.name, 0) + 1
+                    )
+                    detailed = await self.adapter.get_item(
+                        listing_summary.marketplace_listing_id,
+                        profile_id=profile.id,
+                    )
+                except MarketplaceItemUnavailable:
+                    continue
+                except MarketplaceRateLimited as exc:
+                    errors.append(
+                        {
+                            "query": query.query_text,
+                            "error": f"Candidate detail enrichment rate-limited: {str(exc)[:400]}",
+                        }
+                    )
+                    break
+                except MarketplaceError as exc:
+                    errors.append(
+                        {
+                            "query": query.query_text,
+                            "error": (
+                                "Candidate detail enrichment failed for "
+                                f"{listing_summary.marketplace_listing_id}: {str(exc)[:350]}"
+                            ),
+                        }
+                    )
+                    continue
+                except Exception as exc:
+                    errors.append(
+                        {
+                            "query": query.query_text,
+                            "error": (
+                                "Candidate detail payload was invalid for "
+                                f"{listing_summary.marketplace_listing_id}: {str(exc)[:350]}"
+                            ),
+                        }
+                    )
+                    continue
+                detailed_listings.append(detailed)
+            for listing_input in detailed_listings:
                 profile_counts["unique"] += 1
                 analyse_with_ai = False
                 candidate_listing_id: str | None = None
@@ -315,7 +455,10 @@ class ScanCoordinator:
                         query_serious += 1
                     score_record = session.scalar(
                         select(CandidateScoreRecord)
-                        .where(CandidateScoreRecord.listing_id == result.listing.id)
+                        .where(
+                            CandidateScoreRecord.listing_id == result.listing.id,
+                            CandidateScoreRecord.profile_id == profile.id,
+                        )
                         .order_by(CandidateScoreRecord.created_at.desc())
                         .limit(1)
                     )
@@ -479,6 +622,49 @@ class ScanCoordinator:
                         0.2, min(3.0, stored_query.learned_weight * 0.9 + (0.5 + utility * 5) * 0.1)
                     )
                     stored_query.last_run_at = datetime.now(UTC)
+        core_profile = self.profiles.get("jarvis_core_platform")
+        if core_profile is not None:
+            with self.database.session() as session:
+                route_decisions = self.champions.optimise_composite_routes(
+                    session,
+                    core_profile,
+                    self.profiles,
+                )
+                for decision in route_decisions:
+                    if not decision.changed or decision.champion is None:
+                        continue
+                    profile_counts["champions"] += 1
+                    configuration = decision.champion.configuration or {}
+                    member_ids = configuration.get(
+                        "member_listing_ids", [decision.champion.listing_id]
+                    )
+                    body = (
+                        f"{core_profile.name} / {decision.champion.category}: "
+                        f"{configuration.get('route_type', 'LIVE')} route using "
+                        f"{len(member_ids)} verified live listing(s). Landed cost: "
+                        f"£{decision.champion.landed_cost_low}–"
+                        f"£{decision.champion.landed_cost_high}. {decision.reason}\n"
+                        "JARVIS has not bid, purchased, or contacted any seller.\n\n"
+                        f"{self.public_base_url}/champions"
+                    )
+                    for provider in self.providers:
+                        record = queue_notification(
+                            session,
+                            category=NotificationCategory.NEW_CHAMPION,
+                            severity="HIGH",
+                            listing_id=decision.champion.listing_id,
+                            champion_id=decision.champion.id,
+                            provider=provider.name,
+                            subject="🚨 JARVIS ACQUISITION: NEW COMPOSITE CHAMPION",
+                            body=body,
+                            payload={
+                                "source_hash": ":".join(str(value) for value in member_ids),
+                                "state": str(decision.champion.landed_cost_high),
+                            },
+                            quiet_minutes=self.quiet_minutes,
+                        )
+                        if record and await deliver_notification(session, record, provider):
+                            profile_counts["alerts"] += 1
         finished = datetime.now(UTC)
         profile_api_usage = {
             name: count - usage_before.get(name, 0)

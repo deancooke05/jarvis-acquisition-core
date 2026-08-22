@@ -23,6 +23,7 @@ from jarvis_acquisition_core.models import (
     CandidateScoreRecord,
     ChampionHistoryRecord,
     ChampionRecord,
+    ChampionRouteMemberRecord,
     ListingComponentRecord,
     ListingEventRecord,
     ListingProfileMatchRecord,
@@ -42,6 +43,37 @@ def _latest_score(session, listing_id: str) -> CandidateScoreRecord:
     )
     assert score is not None
     return score
+
+
+def _cpu_listing(listing_factory, **overrides):
+    values = {
+        "profile_id": "epyc_rome_cpu",
+        "marketplace_listing_id": "verified-epyc-7402",
+        "canonical_url": "https://example.com/verified-epyc-7402",
+        "title": "AMD EPYC 7402 24-core Rome SP3 production CPU tested",
+        "raw_description": (
+            "AMD EPYC 7402 production processor. Tested and working. "
+            "Seller confirms this is a PSB unlocked CPU."
+        ),
+        "item_price": Decimal("80"),
+        "shipping_cost": Decimal("5"),
+    }
+    values.update(overrides)
+    return listing_factory(**values)
+
+
+def _ram_listing(listing_factory, **overrides):
+    values = {
+        "profile_id": "ecc_ddr4_ram",
+        "marketplace_listing_id": "verified-ecc-128",
+        "canonical_url": "https://example.com/verified-ecc-128",
+        "title": "128GB ECC DDR4 RDIMM server memory 4 x 32GB tested",
+        "raw_description": "4 x 32GB ECC DDR4 RDIMM modules, tested and working.",
+        "item_price": Decimal("110"),
+        "shipping_cost": Decimal("5"),
+    }
+    values.update(overrides)
+    return listing_factory(**values)
 
 
 def test_ingestion_dedupes_item_id_and_tracks_price_history(container, listing_factory) -> None:
@@ -152,7 +184,7 @@ def test_verified_candidate_becomes_champion_and_worse_one_does_not(
             result.listing,
             _latest_score(session, result.listing.id),
             profile,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         )
         assert decision.changed
         assert decision.state == ChampionState.ACTIVE_CHAMPION
@@ -170,7 +202,7 @@ def test_verified_candidate_becomes_champion_and_worse_one_does_not(
             result.listing,
             _latest_score(session, result.listing.id),
             profile,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         )
         assert not decision.changed
         assert "CHAMPION UNCHANGED" in decision.reason
@@ -194,11 +226,242 @@ def test_better_but_uncertain_listing_stays_potential_challenger(
             result.listing,
             _latest_score(session, result.listing.id),
             profile,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         )
         assert not decision.changed
         assert decision.state == ChampionState.POTENTIAL_CHALLENGER
         assert "evidence" in decision.reason or "compatibility" in decision.reason
+
+
+def test_board_only_and_cpu_only_cannot_be_core_bare_platform_champion(
+    container, listing_factory
+) -> None:
+    core = container.profiles["jarvis_core_platform"]
+    h11 = container.profiles["h11ssl_rev2"]
+    cpu_profile = container.profiles["epyc_rome_cpu"]
+    with container.database.session() as session:
+        board = ingest_listing(session, listing_factory(), h11, container.knowledge)
+        board_decision = container.champions.consider(
+            session,
+            board.listing,
+            _latest_score(session, board.listing.id),
+            core,
+            ChampionCategory.BARE_PLATFORM,
+        )
+        assert not board_decision.changed
+        assert "does not match" in board_decision.reason
+
+        cpu = ingest_listing(
+            session, _cpu_listing(listing_factory), cpu_profile, container.knowledge
+        )
+        assert not cpu.score.missing_evidence, cpu.score.model_dump(mode="json")
+        assert cpu.score.compatibility_confidence_score >= 85, cpu.score.model_dump(mode="json")
+        assert cpu.score.risk_score <= 40, cpu.score.model_dump(mode="json")
+        cpu_decision = container.champions.consider(
+            session,
+            cpu.listing,
+            _latest_score(session, cpu.listing.id),
+            core,
+            ChampionCategory.BARE_PLATFORM,
+        )
+        assert not cpu_decision.changed
+        eligible, reasons = container.champions.eligibility(
+            cpu.listing,
+            _latest_score(session, cpu.listing.id),
+            core,
+            ChampionCategory.BARE_PLATFORM,
+        )
+        assert not eligible
+        assert "candidate does not match this champion category" in reasons
+        assert (
+            session.scalar(
+                select(ChampionRecord).where(
+                    ChampionRecord.profile_id == core.id,
+                    ChampionRecord.category == ChampionCategory.BARE_PLATFORM.value,
+                )
+            )
+            is None
+        )
+
+
+def test_live_components_form_bare_and_ecc_composites_that_compete_with_bundle(
+    container, listing_factory
+) -> None:
+    core = container.profiles["jarvis_core_platform"]
+    h11 = container.profiles["h11ssl_rev2"]
+    cpu_profile = container.profiles["epyc_rome_cpu"]
+    ram_profile = container.profiles["ecc_ddr4_ram"]
+    with container.database.session() as session:
+        board = ingest_listing(session, listing_factory(), h11, container.knowledge)
+        cpu = ingest_listing(
+            session, _cpu_listing(listing_factory), cpu_profile, container.knowledge
+        )
+        cpu_eligible, cpu_reasons = container.champions.eligibility(
+            cpu.listing,
+            _latest_score(session, cpu.listing.id),
+            cpu_profile,
+            ChampionCategory.PROFILE_DEFAULT,
+        )
+        assert cpu_eligible, cpu_reasons
+        decisions = container.champions.optimise_composite_routes(session, core, container.profiles)
+        bare_decision = next(
+            decision
+            for decision in decisions
+            if decision.champion
+            and decision.champion.category == ChampionCategory.BARE_PLATFORM.value
+        )
+        assert bare_decision.changed
+        assert bare_decision.champion is not None
+        assert bare_decision.champion.configuration["route_type"] == "COMPOSITE"
+        assert bare_decision.champion.configuration["static_guidance_used"] is False
+        assert bare_decision.champion.landed_cost_low == Decimal("354.50")
+        assert bare_decision.champion.landed_cost_high == Decimal("354.50")
+        assert set(bare_decision.champion.configuration["member_listing_ids"]) == {
+            board.listing.id,
+            cpu.listing.id,
+        }
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(ChampionRouteMemberRecord)
+                .where(ChampionRouteMemberRecord.champion_id == bare_decision.champion.id)
+            )
+            == 2
+        )
+
+        ram = ingest_listing(
+            session, _ram_listing(listing_factory), ram_profile, container.knowledge
+        )
+        decisions = container.champions.optimise_composite_routes(session, core, container.profiles)
+        ecc_decision = next(
+            decision
+            for decision in decisions
+            if decision.champion
+            and decision.champion.category == ChampionCategory.PLATFORM_ECC.value
+        )
+        assert ecc_decision.changed
+        assert ecc_decision.champion is not None
+        assert ecc_decision.champion.landed_cost_high == Decimal("469.50")
+        assert set(ecc_decision.champion.configuration["member_listing_ids"]) == {
+            board.listing.id,
+            cpu.listing.id,
+            ram.listing.id,
+        }
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(ChampionRouteMemberRecord)
+                .where(ChampionRouteMemberRecord.champion_id == ecc_decision.champion.id)
+            )
+            == 3
+        )
+
+        expensive_bundle = ingest_listing(
+            session,
+            listing_factory(
+                profile_id=core.id,
+                marketplace_listing_id="expensive-live-bundle",
+                canonical_url="https://example.com/expensive-live-bundle",
+                title="H11SSL-i REV: 2.00 with AMD EPYC 7402 tested bundle",
+                raw_description=(
+                    "H11SSL-i REV: 2.00 and EPYC 7402 production CPU. Tested working. "
+                    "Seller confirms PSB unlocked CPU."
+                ),
+                item_price=Decimal("430"),
+                shipping_cost=Decimal("10"),
+            ),
+            core,
+            container.knowledge,
+        )
+        expensive_decision = container.champions.consider(
+            session,
+            expensive_bundle.listing,
+            _latest_score(session, expensive_bundle.listing.id),
+            core,
+            ChampionCategory.BARE_PLATFORM,
+        )
+        assert not expensive_decision.changed
+        assert expensive_decision.champion is not None
+        assert expensive_decision.champion.configuration["route_type"] == "COMPOSITE"
+
+        cheap_donor = ingest_listing(
+            session,
+            listing_factory(
+                profile_id=core.id,
+                marketplace_listing_id="cheap-live-donor",
+                canonical_url="https://example.com/cheap-live-donor",
+                title=(
+                    "Supermicro AS-1013S-MTR complete server H11SSL-i REV: 2.00 with AMD EPYC 7402"
+                ),
+                raw_description=(
+                    "H11SSL-i REV: 2.00 and EPYC 7402 production CPU. Tested working. "
+                    "Seller confirms PSB unlocked CPU."
+                ),
+                item_price=Decimal("300"),
+                shipping_cost=Decimal("10"),
+            ),
+            core,
+            container.knowledge,
+        )
+        cheap_decision = container.champions.consider(
+            session,
+            cheap_donor.listing,
+            _latest_score(session, cheap_donor.listing.id),
+            core,
+            ChampionCategory.BARE_PLATFORM,
+        )
+        assert cheap_decision.changed
+        assert cheap_decision.champion is not None
+        assert cheap_decision.champion.listing_id == cheap_donor.listing.id
+        assert cheap_decision.champion.configuration["route_type"] == "SINGLE_LISTING"
+        donor_score = _latest_score(session, cheap_donor.listing.id)
+        assert "complete_server" in {
+            component["category"] for component in donor_score.component_breakdown["components"]
+        }
+
+
+def test_composite_champion_is_lost_when_one_route_member_ends(container, listing_factory) -> None:
+    core = container.profiles["jarvis_core_platform"]
+    with container.database.session() as session:
+        ingest_listing(
+            session,
+            listing_factory(),
+            container.profiles["h11ssl_rev2"],
+            container.knowledge,
+        )
+        cpu = ingest_listing(
+            session,
+            _cpu_listing(listing_factory),
+            container.profiles["epyc_rome_cpu"],
+            container.knowledge,
+        )
+        decisions = container.champions.optimise_composite_routes(session, core, container.profiles)
+        champion = next(
+            decision.champion
+            for decision in decisions
+            if decision.champion
+            and decision.champion.category == ChampionCategory.BARE_PLATFORM.value
+        )
+        assert champion is not None
+        cpu.listing.status = ListingStatus.ENDED.value
+        decision = container.champions.reconcile(
+            session,
+            core,
+            ChampionCategory.BARE_PLATFORM,
+            container.profiles,
+        )
+        assert decision.changed
+        assert decision.champion is not None
+        assert decision.champion.listing_id is None
+        assert decision.champion.state == ChampionState.HISTORICAL_CHAMPION.value
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(ChampionRouteMemberRecord)
+                .where(ChampionRouteMemberRecord.champion_id == champion.id)
+            )
+            == 0
+        )
 
 
 def test_ended_champion_is_historical_and_falls_back(container, listing_factory) -> None:
@@ -210,7 +473,7 @@ def test_ended_champion_is_historical_and_falls_back(container, listing_factory)
             primary.listing,
             _latest_score(session, primary.listing.id),
             profile,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         )
         assert decision.changed
         primary_id = primary.listing.id
@@ -225,7 +488,7 @@ def test_ended_champion_is_historical_and_falls_back(container, listing_factory)
     with container.database.session() as session:
         primary_record = session.get(ListingRecord, primary_id)
         primary_record.status = ListingStatus.ENDED.value
-        decision = container.champions.reconcile(session, profile, ChampionCategory.BARE_PLATFORM)
+        decision = container.champions.reconcile(session, profile, ChampionCategory.PROFILE_DEFAULT)
         assert decision.changed
         assert decision.champion.listing_id == fallback_id
         assert session.scalar(select(func.count()).select_from(ChampionHistoryRecord)) == 1
@@ -241,7 +504,7 @@ def test_champion_fallback_uses_cross_profile_match(container, listing_factory) 
             primary.listing,
             _latest_score(session, primary.listing.id),
             h11,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         ).changed
         primary_id = primary.listing.id
     fallback_input = listing_factory(
@@ -264,7 +527,7 @@ def test_champion_fallback_uses_cross_profile_match(container, listing_factory) 
     with container.database.session() as session:
         primary_record = session.get(ListingRecord, primary_id)
         primary_record.status = ListingStatus.ENDED.value
-        decision = container.champions.reconcile(session, h11, ChampionCategory.BARE_PLATFORM)
+        decision = container.champions.reconcile(session, h11, ChampionCategory.PROFILE_DEFAULT)
         assert decision.changed
         assert decision.champion is not None
         assert decision.champion.listing_id == fallback_id
@@ -282,7 +545,7 @@ def test_stale_candidate_is_not_champion(container, listing_factory) -> None:
             result.listing,
             _latest_score(session, result.listing.id),
             profile,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         )
         assert not decision.changed
         assert "stale" in decision.reason
@@ -328,7 +591,7 @@ async def test_scan_reverifies_lost_ebay_champion_and_activates_fallback(
             primary.listing,
             _latest_score(session, primary.listing.id),
             profile,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         )
         assert decision.changed
     fallback_input = listing_factory(
@@ -357,7 +620,7 @@ async def test_scan_reverifies_lost_ebay_champion_and_activates_fallback(
         champion = session.scalar(
             select(ChampionRecord).where(
                 ChampionRecord.profile_id == profile.id,
-                ChampionRecord.category == ChampionCategory.BARE_PLATFORM.value,
+                ChampionRecord.category == ChampionCategory.PROFILE_DEFAULT.value,
             )
         )
         assert champion.listing_id == fallback_id
@@ -375,7 +638,7 @@ async def test_ending_auction_alerts_below_max_bid_without_becoming_champion(
             primary.listing,
             _latest_score(session, primary.listing.id),
             profile,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         ).changed
         primary_id = primary.listing.id
     auction = listing_factory(
@@ -394,6 +657,9 @@ async def test_ending_auction_alerts_below_max_bid_without_becoming_champion(
         async def search(self, request):
             return SearchResponse(listings=[auction], total=1)
 
+        async def get_item(self, item_id: str, *, profile_id: str | None = None):
+            return auction.model_copy(update={"profile_id": profile_id})
+
     container.scanner.adapter = AuctionAdapter()  # type: ignore[assignment]
     summary = await container.scanner.scan(profile.id)
     assert summary.alerts_sent >= 1
@@ -401,7 +667,7 @@ async def test_ending_auction_alerts_below_max_bid_without_becoming_champion(
         champion = session.scalar(
             select(ChampionRecord).where(
                 ChampionRecord.profile_id == profile.id,
-                ChampionRecord.category == ChampionCategory.BARE_PLATFORM.value,
+                ChampionRecord.category == ChampionCategory.PROFILE_DEFAULT.value,
             )
         )
         assert champion.listing_id == primary_id

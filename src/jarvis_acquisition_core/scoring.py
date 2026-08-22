@@ -273,6 +273,13 @@ def score_candidate(
         compatibility = 72.0
     if "H11SSL-i" in models and revision.startswith("2"):
         compatibility = 92.0
+    if profile.category == "cpu" and any(
+        component.category == "cpu"
+        and str(component.specifications.get("generation", "")).casefold()
+        in {"rome", "7002", "rome/7002"}
+        for component in parsed.components
+    ):
+        compatibility = 88.0
     if parsed.vendor_lock_status in {
         VendorLockStatus.CONFIRMED_UNLOCKED,
         VendorLockStatus.LIKELY_UNLOCKED,

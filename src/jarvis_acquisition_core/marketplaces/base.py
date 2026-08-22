@@ -27,7 +27,8 @@ class MarketplaceItemUnavailable(MarketplaceError):
 class SearchRequest:
     query: str
     profile_id: str
-    limit: int = 50
+    limit: int = 100
+    max_pages: int = 3
     sort: str = "newlyListed"
 
 

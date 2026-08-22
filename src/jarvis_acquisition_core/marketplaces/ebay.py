@@ -58,7 +58,7 @@ class EbayBrowseAdapter:
         self._owns_client = client is None
         self._token: str | None = None
         self._token_expires = 0.0
-        self._search_cache: dict[tuple[str, str, int, str], tuple[float, SearchResponse]] = {}
+        self._search_cache: dict[tuple[str, str, int, int, str], tuple[float, SearchResponse]] = {}
         self._status = (
             CredentialStatus.CONFIGURED
             if settings.ebay_client_id and settings.ebay_client_secret
@@ -170,7 +170,13 @@ class EbayBrowseAdapter:
         raise MarketplaceError("eBay request exhausted retries")
 
     async def search(self, request: SearchRequest) -> SearchResponse:
-        cache_key = (request.profile_id, request.query, request.limit, request.sort)
+        cache_key = (
+            request.profile_id,
+            request.query,
+            request.limit,
+            request.max_pages,
+            request.sort,
+        )
         cached = self._search_cache.get(cache_key)
         if cached and cached[0] > time.monotonic():
             return SearchResponse(
@@ -179,22 +185,37 @@ class EbayBrowseAdapter:
                 request_count=0,
                 warnings=["served from bounded in-memory cache"],
             )
-        payload, request_count = await self._request(
-            "/item_summary/search",
-            params={
-                "q": request.query,
-                "limit": min(request.limit, 200),
-                "sort": request.sort,
-                "filter": "deliveryCountry:GB",
-            },
-        )
-        listings = [
-            self._normalise(item, profile_id=request.profile_id)
-            for item in payload.get("itemSummaries", [])
-        ]
+        page_size = max(1, min(request.limit, 200))
+        max_pages = max(1, min(request.max_pages, 10))
+        listings: list[ListingInput] = []
+        seen_item_ids: set[str] = set()
+        request_count = 0
+        reported_total = 0
+        for page in range(max_pages):
+            payload, page_requests = await self._request(
+                "/item_summary/search",
+                params={
+                    "q": request.query,
+                    "limit": page_size,
+                    "offset": page * page_size,
+                    "sort": request.sort,
+                    "filter": "deliveryCountry:GB",
+                },
+            )
+            request_count += page_requests
+            items = payload.get("itemSummaries", [])
+            reported_total = max(reported_total, int(payload.get("total", len(items))))
+            for item in items:
+                listing = self._normalise(item, profile_id=request.profile_id)
+                if listing.marketplace_listing_id in seen_item_ids:
+                    continue
+                seen_item_ids.add(listing.marketplace_listing_id)
+                listings.append(listing)
+            if not items or len(items) < page_size or (page + 1) * page_size >= reported_total:
+                break
         response = SearchResponse(
             listings=listings,
-            total=int(payload.get("total", len(listings))),
+            total=reported_total,
             request_count=request_count,
         )
         if self.settings.ebay_cache_ttl_seconds:

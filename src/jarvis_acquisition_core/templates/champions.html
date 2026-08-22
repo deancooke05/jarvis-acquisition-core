@@ -7,7 +7,15 @@
     <thead><tr><th>Profile / category</th><th>Champion</th><th>Cost</th><th>Previous</th><th>Last improvement</th><th>Cumulative</th><th>Confidence</th><th>Why it won</th></tr></thead>
     <tbody>{% for row in rows %}<tr>
       <td><small>{{ row.profile_id }}</small><br>{{ row.category.replace('_', ' ') }}</td>
-      <td><a href="/listings/{{ row.listing_id }}">{{ row.listing_id }}</a></td>
+      <td>
+        {% set members = row.configuration.get('members', []) %}
+        {% if members %}
+          <small>{{ row.configuration.get('route_type', 'LIVE') }} route</small><br>
+          {% for member in members %}<a href="/listings/{{ member.listing_id }}">{{ member.roles|join('+') }}</a>{% if not loop.last %} + {% endif %}{% endfor %}
+        {% else %}
+          <a href="/listings/{{ row.listing_id }}">{{ row.listing_id }}</a>
+        {% endif %}
+      </td>
       <td>{% if row.landed_cost_high is not none %}£{{ '%.2f'|format(row.landed_cost_high) }}{% else %}<span class="unknown">UNKNOWN</span>{% endif %}</td>
       <td>{% if row.previous_listing_id %}<a href="/listings/{{ row.previous_listing_id }}">{{ row.previous_listing_id }}</a>{% else %}—{% endif %}</td>
       <td>{% if row.saving_amount is not none %}£{{ '%.2f'|format(row.saving_amount) }}{% if row.saving_percentage is not none %} / {{ '%.1f'|format(row.saving_percentage) }}%{% endif %}{% else %}First eligible{% endif %}</td>

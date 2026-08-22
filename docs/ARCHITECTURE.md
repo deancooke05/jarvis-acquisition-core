@@ -22,8 +22,10 @@ SQLAlchemy repositories and Alembic-managed SQLite/PostgreSQL persistence
   output never overwrites them. Derived and AI facts are stored in their own records.
 - Scoring is deterministic and explainable. Critical incompatibilities are hard blockers and
   cannot be cancelled by a low price.
-- The Champion Ledger accepts only available, fresh, policy-eligible candidates. Uncertain
-  bargains remain challengers. Historical champions are never discarded.
+- The Champion Ledger accepts only available, fresh, policy-eligible listings and routes.
+  Composite membership is relationally persisted, reverified member-by-member, and never uses
+  static guidance when live component evidence is available. Uncertain bargains remain
+  challengers. Historical champions are never discarded.
 - External providers fail independently. eBay, OpenAI, or Telegram failure degrades health but
   does not prevent manual import, deterministic analysis, or dashboard access.
 - `CapabilityPolicy` is the single authority boundary. Search and analysis are autonomous;
@@ -34,8 +36,10 @@ SQLAlchemy repositories and Alembic-managed SQLite/PostgreSQL persistence
 
 1. A profile expands enabled, weighted queries across exact, family, bundle, donor, badly
    described, and validated AI-suggested layers.
-2. A marketplace adapter returns source records. Ingestion normalises and deduplicates by
-   marketplace item ID while preserving raw data and emitting change events.
+2. The eBay adapter reads bounded pages of summaries. The coordinator prefilters and deduplicates
+   them, then retrieves plausible/known item details before ingestion. Ingestion normalises and
+   deduplicates detailed source records by marketplace item ID while preserving raw data and
+   emitting change events.
 3. Deterministic parsing creates components and evidence without inventing missing values;
    structured manual components carry declared provenance, disposition, and value ranges.
 4. Economics calculates landed-cost ranges, reusable value, completion cost, equivalent build,
@@ -44,7 +48,8 @@ SQLAlchemy repositories and Alembic-managed SQLite/PostgreSQL persistence
    and overall scores plus three verdicts and explanations.
 6. Progressive AI gating may enrich ambiguous serious candidates. AI output is schema-validated
    and cannot overwrite marketplace facts or deterministic blockers.
-7. Champion comparison records a challenger or a versioned champion transition and emits a
+7. Champion comparison evaluates single bundles/donors and compatible live motherboard + CPU
+   (+ ECC) combinations on one ledger, records a versioned transition, and emits a
    transport-neutral notification event.
 
 ## Failure model

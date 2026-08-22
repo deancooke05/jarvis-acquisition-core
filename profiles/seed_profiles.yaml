@@ -78,7 +78,7 @@ profiles:
     price_guidance: {motherboard: {low: 260, high: 375, confidence: RANGE, source: historical reference}}
     evidence_policy: {minimum_score: 70, minimum_compatibility_confidence: 0.9, required_fields: [model, revision, working_condition], purchase_candidate_fields: [model, revision, working_condition, seller, landed_cost, returns]}
     risk_tolerances: {maximum_risk_score: 40}
-    champion_categories: [BARE_PLATFORM]
+    champion_categories: [PROFILE_DEFAULT]
     scan_frequency_minutes: 30
 
   - id: epyc_rome_cpu
@@ -114,7 +114,7 @@ profiles:
     search_terms: {EXACT: [128GB ECC DDR4 RDIMM, 256GB ECC DDR4 RDIMM], FAMILY: [DDR4 server memory lot], BUNDLE: [EPYC RAM bundle], DONOR: [server RAM donor], BADLY_DESCRIBED: [server memory sticks], AI_SUGGESTED: []}
     price_guidance: {ecc_ram_128gb: {low: 120, high: 220, confidence: ESTIMATED}}
     evidence_policy: {minimum_score: 55, minimum_compatibility_confidence: 0.7, required_fields: [capacity, ddr_generation, dimm_type], purchase_candidate_fields: [capacity, ddr_generation, dimm_type, seller, landed_cost]}
-    champion_categories: [PLATFORM_ECC]
+    champion_categories: [PROFILE_DEFAULT]
     scan_frequency_minutes: 180
     watch_mode: true
 

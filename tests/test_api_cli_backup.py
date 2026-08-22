@@ -228,15 +228,24 @@ def test_cli_help_init_and_health(settings) -> None:
 
 def test_demo_seed_is_isolated(settings, tmp_path: Path) -> None:
     demo = tmp_path / "isolated-demo.sqlite3"
-    assert asyncio.run(seed_demo_database(settings, demo)) == 12
+    assert asyncio.run(seed_demo_database(settings, demo)) == 14
     assert demo.exists()
     database = Database(f"sqlite:///{demo}")
     try:
         with database.session() as session:
             rows = session.scalars(select(ListingRecord)).all()
-            assert len(rows) == 12
+            assert len(rows) == 14
             assert session.scalars(
                 select(ChampionRecord).where(ChampionRecord.listing_id.is_not(None))
             ).first()
+            assert (
+                session.scalar(
+                    select(ChampionRecord).where(
+                        ChampionRecord.profile_id == "jarvis_core_platform",
+                        ChampionRecord.category == "PLATFORM_ECC",
+                    )
+                ).configuration["route_type"]
+                == "COMPOSITE"
+            )
     finally:
         database.dispose()

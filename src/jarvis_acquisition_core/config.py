@@ -48,6 +48,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("EBAY_MARKETPLACE_ID", "JARVIS_ACQ_EBAY_MARKETPLACE_ID"),
     )
     ebay_cache_ttl_seconds: int = Field(default=120, ge=0, le=3600)
+    ebay_search_page_size: int = Field(default=100, ge=1, le=200)
+    ebay_search_max_pages: int = Field(default=3, ge=1, le=10)
+    ebay_detail_enrichment_limit: int = Field(default=75, ge=1, le=500)
 
     ai_mode: Literal["off", "manual", "openai", "local"] = Field(
         default="off", validation_alias=AliasChoices("AI_MODE", "JARVIS_ACQ_AI_MODE")

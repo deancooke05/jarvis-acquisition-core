@@ -47,6 +47,9 @@ class ApplicationContainer:
             self.notification_providers,
             public_base_url=settings.public_base_url,
             quiet_minutes=settings.alert_quiet_minutes,
+            search_page_size=settings.ebay_search_page_size,
+            search_max_pages=settings.ebay_search_max_pages,
+            detail_enrichment_limit=settings.ebay_detail_enrichment_limit,
         )
         self.scheduler = SchedulerCoordinator(
             self.scanner,

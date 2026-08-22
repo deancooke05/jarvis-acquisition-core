@@ -65,7 +65,7 @@ def _consider_for_champions(
     )
     if score is None:
         return []
-    return [
+    decisions: list[dict[str, object]] = [
         {
             "category": category.value,
             "state": decision.state.value,
@@ -75,6 +75,20 @@ def _consider_for_champions(
         for category in profile.champion_categories
         for decision in [container.champions.consider(session, listing, score, profile, category)]
     ]
+    core_profile = container.profiles.get("jarvis_core_platform")
+    if core_profile is not None:
+        decisions.extend(
+            {
+                "category": decision.champion.category if decision.champion else "UNKNOWN",
+                "state": decision.state.value,
+                "changed": decision.changed,
+                "reason": decision.reason,
+            }
+            for decision in container.champions.optimise_composite_routes(
+                session, core_profile, container.profiles
+            )
+        )
+    return decisions
 
 
 @app.command("init")

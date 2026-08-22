@@ -6,7 +6,7 @@ from decimal import Decimal
 import httpx
 import pytest
 from pydantic import SecretStr, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from jarvis_acquisition_core.ai.base import AIProviderResult, AIProviderUnavailable, AIRequest
 from jarvis_acquisition_core.ai.providers import ManualProvider, NullProvider, OpenAIProvider
@@ -15,6 +15,8 @@ from jarvis_acquisition_core.marketplaces.base import SearchRequest, SearchRespo
 from jarvis_acquisition_core.marketplaces.ebay import EbayBrowseAdapter
 from jarvis_acquisition_core.models import (
     CandidateScoreRecord,
+    ChampionRecord,
+    ListingRecord,
     ManualReviewRecord,
     SearchQueryRecord,
     SearchRunRecord,
@@ -132,7 +134,7 @@ def test_low_confidence_ai_revision_does_not_override_champion_policy(
             result.listing,
             score,
             profile,
-            ChampionCategory.BARE_PLATFORM,
+            ChampionCategory.PROFILE_DEFAULT,
         )
         assert decision.state == ChampionState.POTENTIAL_CHALLENGER
         assert not decision.changed
@@ -155,6 +157,9 @@ async def test_scan_progressively_invokes_configured_ai_for_serious_candidate(
 
         async def search(self, request: SearchRequest) -> SearchResponse:
             return SearchResponse(listings=[listing_factory()], total=1)
+
+        async def get_item(self, item_id: str, *, profile_id: str | None = None):
+            return listing_factory().model_copy(update={"profile_id": profile_id})
 
     class RecordingAI:
         name = "fixture-ai"
@@ -186,7 +191,7 @@ async def test_scan_progressively_invokes_configured_ai_for_serious_candidate(
         )
         assert run is not None
         assert run.api_usage == summary.api_usage
-        assert run.api_usage == {"fixture-marketplace": 10, "AI": 1}
+        assert run.api_usage == {"fixture-marketplace": 11, "AI": 1}
 
 
 @pytest.mark.asyncio
@@ -333,6 +338,190 @@ async def test_ebay_adapter_retries_and_reports_actual_request_count(settings, m
     assert browse_requests == 2
     assert adapter.credential_status == CredentialStatus.CONFIGURED
     await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_ebay_adapter_ingests_multiple_bounded_search_pages(settings) -> None:
+    offsets: list[int] = []
+
+    def summary(item_id: str) -> dict:
+        return {
+            "itemId": item_id,
+            "title": f"H11SSL-i listing {item_id}",
+            "itemWebUrl": f"https://www.ebay.co.uk/itm/{item_id}",
+            "price": {"value": "250.00", "currency": "GBP"},
+            "seller": {"username": "seller"},
+            "itemLocation": {"country": "GB"},
+        }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("oauth2/token"):
+            return httpx.Response(200, json={"access_token": "test-token", "expires_in": 7200})
+        offset = int(request.url.params.get("offset", "0"))
+        offsets.append(offset)
+        items = [summary("one"), summary("two")] if offset == 0 else [summary("three")]
+        return httpx.Response(200, json={"total": 3, "itemSummaries": items})
+
+    configured = settings.model_copy(
+        update={
+            "ebay_client_id": SecretStr("client-id"),
+            "ebay_client_secret": SecretStr("client-secret"),
+        }
+    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = EbayBrowseAdapter(configured, client=client)
+    response = await adapter.search(
+        SearchRequest(
+            query="H11SSL",
+            profile_id="h11ssl_rev2",
+            limit=2,
+            max_pages=3,
+        )
+    )
+    assert offsets == [0, 2]
+    assert response.request_count == 2
+    assert response.total == 3
+    assert [listing.marketplace_listing_id for listing in response.listings] == [
+        "one",
+        "two",
+        "three",
+    ]
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_scanner_ingests_candidates_from_second_ebay_page(container, settings) -> None:
+    search_offsets: list[int] = []
+    detail_calls = 0
+
+    def item(item_id: str, *, detailed: bool) -> dict:
+        suffix = "one" if "one" in item_id else "two"
+        return {
+            "itemId": f"v1|page-{suffix}|0",
+            "title": (
+                f"Supermicro H11SSL-i REV: 2.00 tested POST page {suffix}"
+                if detailed
+                else f"Supermicro H11SSL-i motherboard page {suffix}"
+            ),
+            "description": (
+                "Exact H11SSL-i board, REV: 2.00. Tested and working." if detailed else ""
+            ),
+            "itemWebUrl": f"https://www.ebay.co.uk/itm/1234567890{1 if suffix == 'one' else 2}",
+            "price": {
+                "value": "250.00" if suffix == "one" else "270.00",
+                "currency": "GBP",
+            },
+            "shippingOptions": [{"shippingCost": {"value": "0", "currency": "GBP"}}],
+            "condition": "Used",
+            "buyingOptions": ["FIXED_PRICE"],
+            "seller": {
+                "username": f"seller-{suffix}",
+                "feedbackPercentage": "99.8",
+                "feedbackScore": 800,
+            },
+            "itemLocation": {"country": "GB"},
+            "returnTerms": {"returnsAccepted": True},
+        }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal detail_calls
+        if request.url.path.endswith("oauth2/token"):
+            return httpx.Response(200, json={"access_token": "test-token", "expires_in": 7200})
+        if request.url.path.endswith("item_summary/search"):
+            offset = int(request.url.params.get("offset", "0"))
+            search_offsets.append(offset)
+            selected = "page-one" if offset == 0 else "page-two"
+            return httpx.Response(
+                200,
+                json={"total": 2, "itemSummaries": [item(selected, detailed=False)]},
+            )
+        detail_calls += 1
+        return httpx.Response(200, json=item(request.url.path, detailed=True))
+
+    configured = settings.model_copy(
+        update={
+            "ebay_client_id": SecretStr("client-id"),
+            "ebay_client_secret": SecretStr("client-secret"),
+        }
+    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = EbayBrowseAdapter(configured, client=client)
+    container.scanner.adapter = adapter
+    container.scanner.search_page_size = 1
+    container.scanner.search_max_pages = 2
+    container.scanner.detail_enrichment_limit = 2
+    summary = await container.scanner.scan("h11ssl_rev2")
+    assert {0, 1}.issubset(search_offsets)
+    assert detail_calls == 2
+    assert summary.unique_listings == 2
+    with container.database.session() as session:
+        listings = session.scalars(
+            select(ListingRecord).where(ListingRecord.marketplace == "EBAY_UK")
+        ).all()
+        assert {listing.marketplace_listing_id for listing in listings} == {
+            "v1|page-one|0",
+            "v1|page-two|0",
+        }
+        assert session.scalar(select(func.count()).select_from(CandidateScoreRecord)) == 2
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_scan_scores_enriched_detail_not_search_summary(container, listing_factory) -> None:
+    summary_listing = listing_factory(
+        marketplace="EBAY_UK",
+        marketplace_listing_id="detail-evidence",
+        canonical_url="https://www.ebay.co.uk/itm/123456789012",
+        title="Supermicro H11SSL-i motherboard",
+        raw_description="",
+        raw_payload={"source_stage": "summary"},
+    )
+    detailed_listing = summary_listing.model_copy(
+        update={
+            "title": "Supermicro H11SSL-i REV: 2.00 tested POST",
+            "raw_description": "Exact board, REV: 2.00. Tested and working.",
+            "raw_payload": {"source_stage": "detail", "revision": "2.00"},
+        }
+    )
+
+    class DetailEvidenceAdapter:
+        name = "EBAY_UK"
+        credential_status = CredentialStatus.CONFIGURED
+
+        def __init__(self) -> None:
+            self.detail_calls = 0
+
+        async def search(self, request: SearchRequest) -> SearchResponse:
+            return SearchResponse(listings=[summary_listing], total=1)
+
+        async def get_item(self, item_id: str, *, profile_id: str | None = None):
+            self.detail_calls += 1
+            return detailed_listing.model_copy(update={"profile_id": profile_id})
+
+    adapter = DetailEvidenceAdapter()
+    container.scanner.adapter = adapter  # type: ignore[assignment]
+    summary = await container.scanner.scan("h11ssl_rev2")
+    assert adapter.detail_calls == 1
+    assert summary.unique_listings == 1
+    with container.database.session() as session:
+        listing = session.scalar(
+            select(ListingRecord).where(ListingRecord.marketplace_listing_id == "detail-evidence")
+        )
+        assert listing is not None
+        assert listing.raw_payload["source_stage"] == "detail"
+        scores = session.scalars(
+            select(CandidateScoreRecord).where(CandidateScoreRecord.listing_id == listing.id)
+        ).all()
+        assert len(scores) == 1
+        assert "revision" not in scores[0].missing_evidence
+        champion = session.scalar(
+            select(ChampionRecord).where(
+                ChampionRecord.profile_id == "h11ssl_rev2",
+                ChampionRecord.category == ChampionCategory.PROFILE_DEFAULT.value,
+            )
+        )
+        assert champion is not None
+        assert champion.listing_id == listing.id
 
 
 @pytest.mark.asyncio
