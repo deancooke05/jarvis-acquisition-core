@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="metrics-grid">
+  <article class="metric"><small>Owned</small><strong>{{ progress.owned_count }}</strong></article>
+  <article class="metric"><small>Required remaining</small><strong>{{ progress.required_remaining_count }}</strong></article>
+  <article class="metric"><small>Remaining range</small><strong>£{{ progress.estimated_remaining_cost_low }}–£{{ progress.estimated_remaining_cost_high }}</strong></article>
+  <article class="metric"><small>Phase-1 total range</small><strong>£{{ progress.estimated_phase1_total_low }}–£{{ progress.estimated_phase1_total_high }}</strong></article>
+</section>
+<section class="panel table-panel">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Requirement</th><th>Status</th><th>Priority</th><th>Search profile</th><th>Best candidate</th><th>Best / estimate high</th><th>Paid</th></tr></thead>
+    <tbody>{% for row in progress.requirements %}<tr>
+      <td>{{ row.category }}</td><td>{{ row.status }}</td><td>{{ row.priority }}</td>
+      <td>{{ row.acquisition_profile_id or 'MANUAL' }}</td>
+      <td>{% if row.best_listing_id %}<a href="/listings/{{ row.best_listing_id }}">{{ row.best_listing_id }}</a>{% else %}<span class="unknown">UNKNOWN</span>{% endif %}</td>
+      <td>£{{ row.best_landed_cost_high if row.best_landed_cost_high is not none else row.estimated_cost_high }}</td>
+      <td>{% if row.purchase_cost is not none %}£{{ row.purchase_cost }}{% else %}—{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <p>{{ progress.note }}</p>
+</section>
+{% endblock %}

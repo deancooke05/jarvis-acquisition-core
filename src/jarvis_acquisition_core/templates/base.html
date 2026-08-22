@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · JARVIS Acquisition Core</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/app.css') }}">
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="JARVIS Acquisition Core home">
+      <span class="mark">C</span>
+      <span><strong>JARVIS</strong><small>Acquisition Core</small></span>
+    </a>
+    <div class="motto">Practical software. Properly engineered.</div>
+  </header>
+  <nav class="nav" aria-label="Primary navigation">
+    <a href="/">Overview</a><a href="/champions">Champions</a><a href="/candidates">Candidates</a>
+    <a href="/listings">Listings</a><a href="/profiles">Profiles</a><a href="/queries">Queries</a>
+    <a href="/risk">Risk</a><a href="/ai-queue">AI</a><a href="/review-queue">Reviews</a>
+    <a href="/notifications">Alerts</a><a href="/builds/jarvis_core_platform">Build</a><a href="/champion-history">History</a>
+    <a href="/health">Health</a><a href="/configuration">Config</a><a class="action" href="/manual-import">Import</a>
+  </nav>
+  <main>
+    <div class="page-heading">
+      <p class="eyebrow">JARVIS ACQUISITION INTELLIGENCE</p>
+      <h1>{{ title }}</h1>
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>Read-only marketplace intelligence · Human authority required for every financial decision</footer>
+</body>
+</html>

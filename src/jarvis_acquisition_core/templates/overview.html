@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="status-strip">
+  <span class="status {{ 'good' if configuration.ebay_configured else 'muted' }}">eBay · {{ 'CONFIGURED' if configuration.ebay_configured else 'NOT CONFIGURED' }}</span>
+  <span class="status {{ 'good' if configuration.openai_configured else 'muted' }}">OpenAI · {{ 'CONFIGURED' if configuration.openai_configured else 'NOT CONFIGURED' }}</span>
+  <span class="status {{ 'good' if configuration.telegram_configured else 'muted' }}">Telegram · {{ 'CONFIGURED' if configuration.telegram_configured else 'NOT CONFIGURED' }}</span>
+  <span class="status {{ 'good' if health.status == 'OK' else 'warn' }}">System · {{ health.status }}</span>
+  <span class="status {{ 'good' if scan_running else 'muted' }}">Scanner · {{ 'RUNNING' if scan_running else 'IDLE' }}</span>
+</section>
+<section class="metrics-grid">
+  <article class="metric"><small>Active profiles</small><strong>{{ counts.profiles }}</strong></article>
+  <article class="metric"><small>Listings retained</small><strong>{{ counts.listings }}</strong></article>
+  <article class="metric"><small>Open candidates</small><strong>{{ counts.candidates }}</strong></article>
+  <article class="metric"><small>Active champions</small><strong>{{ counts.champions }}</strong></article>
+  <article class="metric"><small>Human reviews</small><strong>{{ counts.reviews }}</strong></article>
+  <article class="metric"><small>Alerts recorded</small><strong>{{ counts.alerts }}</strong></article>
+  <article class="metric"><small>Observed savings</small><strong>£{{ '%.2f'|format(potential_savings) }}</strong></article>
+</section>
+<section class="split">
+  <article class="panel">
+    <div class="panel-title"><h2>Champion ledger</h2><a href="/champions">View all</a></div>
+    {% if champions %}
+      {% for champion in champions %}
+      <a class="ledger-row" href="/listings/{{ champion.listing_id }}">
+        <span><small>{{ champion.profile_id }}</small><strong>{{ champion.category.replace('_', ' ') }}</strong></span>
+        <span class="money">{% if champion.landed_cost_high %}£{{ '%.2f'|format(champion.landed_cost_high) }}{% else %}UNKNOWN{% endif %}<small>Saved £{{ '%.2f'|format(champion.cumulative_saving) }}</small></span>
+      </a>
+      {% endfor %}
+    {% else %}<p class="empty">No eligible champions yet. Import a listing or configure eBay.</p>{% endif %}
+  </article>
+  <article class="panel">
+    <h2>Latest scan</h2>
+    {% if last_run %}
+    <dl class="key-values">
+      <dt>Status</dt><dd>{{ last_run.status }}</dd><dt>Profile</dt><dd>{{ last_run.profile_id }}</dd>
+      <dt>Started</dt><dd>{{ last_run.started_at }}</dd><dt>Result</dt><dd>{{ last_run.status }}</dd>
+      <dt>Listings scanned</dt><dd>{{ last_run.unique_listings }}</dd><dt>Results found</dt><dd>{{ last_run.results_found }}</dd>
+      <dt>New listings</dt><dd>{{ last_run.new_listings }}</dd><dt>Serious candidates</dt><dd>{{ last_run.serious_candidates }}</dd>
+      <dt>Challengers</dt><dd>{{ last_run.challengers }}</dd><dt>Alerts</dt><dd>{{ last_run.alerts_sent }}</dd>
+      <dt>Finished</dt><dd>{{ last_run.finished_at or 'RUNNING' }}</dd><dt>Champion ledger</dt><dd>{{ last_run.summary.get('champion_ledger', 'CHAMPION UNCHANGED') }}</dd>
+      <dt>API usage</dt><dd><code>{{ last_run.api_usage }}</code></dd>
+    </dl>
+    {% else %}<p class="empty">No scan has run. Manual imports are available now.</p>{% endif %}
+    <a class="button" href="/manual-import">Add a manual candidate</a>
+  </article>
+</section>
+{% endblock %}
