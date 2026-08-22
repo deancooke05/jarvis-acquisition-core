@@ -525,6 +525,89 @@ async def test_scan_scores_enriched_detail_not_search_summary(container, listing
 
 
 @pytest.mark.asyncio
+async def test_scan_prioritises_new_details_and_reconsiders_budget_deferred_summary(
+    container, listing_factory
+) -> None:
+    profile = container.profiles["h11ssl_rev2"]
+    known_ids = [f"known-detail-{index}" for index in range(3)]
+    new_ids = [f"new-detail-{index}" for index in range(3)]
+
+    def listing(item_id: str, *, source_stage: str):
+        return listing_factory(
+            marketplace="EBAY_UK",
+            marketplace_listing_id=item_id,
+            canonical_url=f"https://www.ebay.co.uk/itm/{item_id}",
+            title=f"Supermicro H11SSL-i REV: 2.00 tested POST {item_id}",
+            raw_payload={"source_stage": source_stage},
+        )
+
+    with container.database.session() as session:
+        for item_id in known_ids:
+            ingest_listing(
+                session,
+                listing(item_id, source_stage="existing"),
+                profile,
+                container.knowledge,
+            )
+
+    search_summaries = [
+        *[listing(item_id, source_stage="summary") for item_id in known_ids],
+        *[listing(item_id, source_stage="summary") for item_id in new_ids],
+    ]
+    detailed = {
+        item_id: listing(item_id, source_stage="detail") for item_id in [*known_ids, *new_ids]
+    }
+
+    class PriorityAdapter:
+        name = "EBAY_UK"
+        credential_status = CredentialStatus.CONFIGURED
+
+        def __init__(self) -> None:
+            self.search_calls = 0
+            self.detail_calls: list[str] = []
+
+        async def search(self, request: SearchRequest) -> SearchResponse:
+            self.search_calls += 1
+            return SearchResponse(listings=search_summaries, total=len(search_summaries))
+
+        async def get_item(self, item_id: str, *, profile_id: str | None = None):
+            self.detail_calls.append(item_id)
+            return detailed[item_id].model_copy(update={"profile_id": profile_id})
+
+    adapter = PriorityAdapter()
+    container.scanner.adapter = adapter  # type: ignore[assignment]
+    container.scanner.detail_enrichment_limit = 2
+
+    summary = await container.scanner.scan(profile.id)
+
+    assert adapter.search_calls >= 2
+    assert adapter.detail_calls[:3] == new_ids
+    assert set(adapter.detail_calls[3:]) == set(known_ids)
+    assert summary.new_listings == len(new_ids)
+    with container.database.session() as session:
+        deferred = session.scalar(
+            select(ListingRecord).where(
+                ListingRecord.marketplace == "EBAY_UK",
+                ListingRecord.marketplace_listing_id == new_ids[-1],
+            )
+        )
+        assert deferred is not None
+        assert deferred.raw_payload["source_stage"] == "detail"
+        assert (
+            session.scalar(
+                select(CandidateScoreRecord)
+                .where(
+                    CandidateScoreRecord.listing_id == deferred.id,
+                    CandidateScoreRecord.profile_id == profile.id,
+                )
+                .order_by(CandidateScoreRecord.created_at.desc())
+                .limit(1)
+            )
+            is not None
+        )
+
+
+@pytest.mark.asyncio
 async def test_ebay_url_item_id_uses_official_legacy_bridge(settings) -> None:
     async def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("oauth2/token"):

@@ -154,7 +154,7 @@ class ScanCoordinator:
             session.flush()
             run_id = run.id
         log.info("scan_started", run_id=run_id)
-        seen: set[tuple[str, str]] = set()
+        enrichment_attempted: set[tuple[str, str]] = set()
         errors: list[dict[str, str]] = []
         profile_counts = {
             "queries": 0,
@@ -331,14 +331,18 @@ class ScanCoordinator:
             query_champions = 0
             query_false = 0
             summaries = []
+            query_summaries_seen: set[tuple[str, str]] = set()
             for listing_summary in response.listings:
                 dedupe_identity = (
                     listing_summary.marketplace.value,
                     listing_summary.marketplace_listing_id,
                 )
-                if dedupe_identity in seen:
+                if (
+                    dedupe_identity in enrichment_attempted
+                    or dedupe_identity in query_summaries_seen
+                ):
                     continue
-                seen.add(dedupe_identity)
+                query_summaries_seen.add(dedupe_identity)
                 summaries.append(listing_summary)
             with self.database.session() as session:
                 known_marketplace_ids = (
@@ -355,17 +359,27 @@ class ScanCoordinator:
                     if summaries
                     else set()
                 )
-            prioritised_summaries = sorted(
-                summaries,
-                key=lambda item: item.marketplace_listing_id not in known_marketplace_ids,
-            )
+            new_plausible_summaries = [
+                item
+                for item in summaries
+                if item.marketplace_listing_id not in known_marketplace_ids
+                and self._plausible_summary(item.title, profile)
+            ]
+            known_summaries = [
+                item for item in summaries if item.marketplace_listing_id in known_marketplace_ids
+            ]
+            prioritised_summaries = [*new_plausible_summaries, *known_summaries]
             detailed_listings: list[ListingInput] = []
+            detail_attempts = 0
             for listing_summary in prioritised_summaries:
-                is_known = listing_summary.marketplace_listing_id in known_marketplace_ids
-                if not is_known and not self._plausible_summary(listing_summary.title, profile):
-                    continue
-                if len(detailed_listings) >= self.detail_enrichment_limit:
+                if detail_attempts >= self.detail_enrichment_limit:
                     break
+                dedupe_identity = (
+                    listing_summary.marketplace.value,
+                    listing_summary.marketplace_listing_id,
+                )
+                enrichment_attempted.add(dedupe_identity)
+                detail_attempts += 1
                 try:
                     summary.api_usage[self.adapter.name] = (
                         summary.api_usage.get(self.adapter.name, 0) + 1

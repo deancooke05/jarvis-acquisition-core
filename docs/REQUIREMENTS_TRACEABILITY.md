@@ -5,7 +5,7 @@ This matrix was written before implementation and is the acceptance map for the 
 | Requirement group | Design owner | Evidence |
 |---|---|---|
 | Marketplace abstraction and eBay UK | `marketplaces/` | adapter contract, official Browse API client, bounded multi-page and retry-count mock tests |
-| Detail-before-assessment discovery | scan coordinator | summary prefilter/dedupe followed by `get_item`; detail-only evidence and one-final-score regression test |
+| Detail-before-assessment discovery | scan coordinator | summary prefilter/dedupe followed by `get_item`; new-plausible-first bounded enrichment, cross-query reconsideration of budget-deferred summaries, known-listing refresh, and detail-only evidence regression tests |
 | No-credential startup | configuration and provider factories | health/API/dashboard/CLI smoke tests |
 | Profiles and build progression | YAML profile loader, build requirements | schema validation and seed-profile tests |
 | Ingest, history, dedupe, relists | ingestion service and listing events | database integration tests |
