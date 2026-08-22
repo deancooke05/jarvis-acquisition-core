@@ -1,0 +1,227 @@
+profiles:
+  - id: jarvis_core_platform
+    name: JARVIS Core platform route
+    enabled: true
+    priority: 100
+    category: platform
+    objective: Find the strongest low-risk route to a Rome-capable single-socket EPYC platform for JARVIS Core.
+    description: Compares bare boards, bundles, donor servers, and superior compatible alternatives.
+    required_capabilities: [epyc_7002_support, ecc_memory, pcie_expansion, ipmi]
+    preferred_capabilities: [dual_gpu_path, nvme, hba_support, 10gbe_path, serviceability]
+    search_terms:
+      EXACT: [H11SSL-i Rev 2, H11SSL-i 2.00, Supermicro H11SSL EPYC 7402]
+      FAMILY: [EPYC server motherboard, Supermicro EPYC, SP3 server, Rome server, EPYC 7002 motherboard, 24 core EPYC server, 32 core EPYC server]
+      BUNDLE: [EPYC motherboard CPU RAM bundle, H11SSL CPU bundle, Rome motherboard bundle]
+      DONOR: [1013S-MTR, AS-1013S-MTR, Supermicro A+ EPYC, Supermicro 1U EPYC, Supermicro Rome server]
+      BADLY_DESCRIBED: [AMD server motherboard, server motherboard CPU RAM, Supermicro server motherboard]
+      AI_SUGGESTED: []
+    synonyms: [SP3, Rome, EPYC 7002]
+    aliases: [H11SSL i, H11SSL]
+    common_misspellings: [H11SLL, H11 SSL]
+    bonus_terms: [tested, POST, IPMI, ECC, Rev 2.00]
+    negative_terms: [heatsink only, cooler only, bracket only]
+    reject_terms: [external payment only]
+    known_compatible: [H11SSL-i Rev2, H12SSL, EPYC 7002]
+    known_incompatible: [H11SSL-i Rev1 for Rome]
+    price_guidance:
+      cpu: {low: 30, high: 110, confidence: RANGE, source: historical project reference}
+      motherboard: {low: 260, high: 375, confidence: RANGE, source: historical project reference}
+      ecc_ram_128gb: {low: 120, high: 220, confidence: ESTIMATED, source: configurable seed estimate}
+      cooler: {low: 30, high: 60, confidence: ESTIMATED, source: configurable seed estimate}
+      chassis: {low: 120, high: 300, confidence: ESTIMATED, source: configurable seed estimate}
+      psu: {low: 60, high: 140, confidence: ESTIMATED, source: configurable seed estimate}
+      boot_ssd: {low: 25, high: 60, confidence: ESTIMATED, source: configurable seed estimate}
+      phase1_gpu: {low: 100, high: 250, confidence: ESTIMATED, source: configurable seed estimate}
+    evidence_policy:
+      minimum_score: 65
+      minimum_compatibility_confidence: 0.85
+      required_fields: [model, revision, working_condition]
+      purchase_candidate_fields: [model, revision, working_condition, seller, landed_cost, returns]
+    risk_tolerances: {maximum_risk_score: 45, vendor_lock_unknown_allowed_for_champion: false}
+    ai_thresholds: {classifier_score: 45, deep_score: 68, vision_score: 72, forensic_value_gbp: 350, champion_saving_gbp: 20}
+    alert_thresholds: {serious_candidate_score: 65, minimum_champion_improvement_gbp: 10, auction_warning_minutes: 120}
+    champion_categories: [BARE_PLATFORM, PLATFORM_ECC, COMPLETE_DONOR_SERVER, JARVIS_READY_PHASE1]
+    scan_frequency_minutes: 30
+    watch_mode: false
+    scoring_weights: {deal: 0.20, jarvis_fit: 0.25, seller: 0.10, compatibility: 0.15, evidence: 0.15, risk: 0.10, opportunity: 0.05}
+    build_requirements:
+      - {category: motherboard, acquisition_profile_id: h11ssl_rev2, status: REQUIRED, priority: 100, minimum_specification: {socket: SP3, rome_capable: true}, estimated_cost: {low: 260, high: 375, confidence: RANGE}}
+      - {category: cpu, acquisition_profile_id: epyc_rome_cpu, status: REQUIRED, priority: 95, minimum_specification: {generation: Rome, cores_min: 16}, estimated_cost: {low: 30, high: 110, confidence: RANGE}}
+      - {category: ecc_ram, acquisition_profile_id: ecc_ddr4_ram, status: REQUIRED, priority: 80, minimum_specification: {capacity_gb_min: 128, ecc: true}, estimated_cost: {low: 120, high: 220, confidence: ESTIMATED}}
+      - {category: cpu_cooler, acquisition_profile_id: sp3_cooler, status: REQUIRED, priority: 70, minimum_specification: {socket: SP3}, estimated_cost: {low: 30, high: 60, confidence: ESTIMATED}}
+      - {category: 4u_chassis, acquisition_profile_id: 4u_server_chassis, status: REQUIRED, priority: 65, minimum_specification: {rack_units: 4, full_height_pcie: true}, estimated_cost: {low: 120, high: 300, confidence: ESTIMATED}}
+      - {category: psu, acquisition_profile_id: server_psu, status: REQUIRED, priority: 60, minimum_specification: {gpu_capable: true}, estimated_cost: {low: 60, high: 140, confidence: ESTIMATED}}
+      - {category: boot_ssd, status: REQUIRED, priority: 55, minimum_specification: {capacity_gb_min: 500}, estimated_cost: {low: 25, high: 60, confidence: ESTIMATED}}
+      - {category: phase1_cuda_gpu, acquisition_profile_id: phase1_cuda_gpu, status: REQUIRED, priority: 50, minimum_specification: {cuda: true}, estimated_cost: {low: 100, high: 250, confidence: ESTIMATED}}
+      - {category: hba, acquisition_profile_id: hba, status: DEFERRED, priority: 35, minimum_specification: {}, estimated_cost: {low: 25, high: 60, confidence: ESTIMATED}}
+      - {category: 10gbe_nic, acquisition_profile_id: 10gbe_nic, status: DEFERRED, priority: 30, minimum_specification: {}, estimated_cost: {low: 25, high: 80, confidence: ESTIMATED}}
+
+  - id: h11ssl_rev2
+    name: Supermicro H11SSL-i Rev2
+    enabled: true
+    priority: 95
+    category: motherboard
+    objective: Source a verified H11SSL-i revision 2.x motherboard without assuming revision from claimed Rome support.
+    required_capabilities: [h11ssl_i, revision_2, working_condition]
+    preferred_capabilities: [ipmi_working, returns, io_shield]
+    search_terms:
+      EXACT: [H11SSL-i, H11SSL i, H11SSL, H11SSL Rev2, H11SSL Rev 2, H11SSL 2.0, H11SSL Rev 2.00, Supermicro H11SSL, Supermicro SP3]
+      FAMILY: [Supermicro EPYC motherboard, EPYC 7002 motherboard]
+      BUNDLE: [H11SSL CPU bundle, H11SSL RAM bundle]
+      DONOR: [1013S-MTR, AS-1013S-MTR, Supermicro A+ EPYC]
+      BADLY_DESCRIBED: [AMD server motherboard, Supermicro server motherboard]
+      AI_SUGGESTED: []
+    bonus_terms: [REV 2.00, tested, POST, IPMI]
+    negative_terms: [Rev 1, parts only, cooler]
+    known_compatible: [H11SSL-i Rev2]
+    known_incompatible: [H11SSL-i Rev1]
+    price_guidance: {motherboard: {low: 260, high: 375, confidence: RANGE, source: historical reference}}
+    evidence_policy: {minimum_score: 70, minimum_compatibility_confidence: 0.9, required_fields: [model, revision, working_condition], purchase_candidate_fields: [model, revision, working_condition, seller, landed_cost, returns]}
+    risk_tolerances: {maximum_risk_score: 40}
+    champion_categories: [BARE_PLATFORM]
+    scan_frequency_minutes: 30
+
+  - id: epyc_rome_cpu
+    name: AMD EPYC Rome CPU
+    enabled: true
+    priority: 90
+    category: cpu
+    objective: Source a production EPYC 7002 CPU with adequate cores and evidence against AMD PSB/vendor lock.
+    required_capabilities: [epyc_7002, production_silicon, vendor_unlock_evidence]
+    preferred_capabilities: [24_plus_cores, tested]
+    search_terms:
+      EXACT: [EPYC 7402, EPYC 7402P, EPYC 7302, EPYC 7302P, EPYC 7352, EPYC 7452, EPYC 7502, EPYC 7502P, EPYC 7532, EPYC 7542]
+      FAMILY: [AMD EPYC Rome CPU, EPYC 7002 CPU, SP3 Rome processor]
+      BUNDLE: [EPYC CPU motherboard bundle]
+      DONOR: [Rome server donor]
+      BADLY_DESCRIBED: [AMD server CPU 24 core, AMD server CPU 32 core]
+      AI_SUGGESTED: []
+    bonus_terms: [unlocked, tested, retail, production]
+    negative_terms: [ES, QS, Dell locked, HPE locked, Lenovo locked]
+    price_guidance: {cpu: {low: 30, high: 110, confidence: RANGE, source: historical reference}}
+    evidence_policy: {minimum_score: 65, minimum_compatibility_confidence: 0.85, required_fields: [model, vendor_lock_status, working_condition], purchase_candidate_fields: [model, vendor_lock_status, working_condition, seller, landed_cost]}
+    risk_tolerances: {maximum_risk_score: 40, vendor_lock_unknown_allowed_for_champion: false}
+    champion_categories: [PROFILE_DEFAULT]
+    scan_frequency_minutes: 45
+
+  - id: ecc_ddr4_ram
+    name: ECC DDR4 server RAM
+    enabled: true
+    priority: 55
+    category: ram
+    objective: Source compatible 128GB and 256GB ECC DDR4 RDIMM/LRDIMM routes.
+    required_capabilities: [ecc, ddr4, server_dimm]
+    search_terms: {EXACT: [128GB ECC DDR4 RDIMM, 256GB ECC DDR4 RDIMM], FAMILY: [DDR4 server memory lot], BUNDLE: [EPYC RAM bundle], DONOR: [server RAM donor], BADLY_DESCRIBED: [server memory sticks], AI_SUGGESTED: []}
+    price_guidance: {ecc_ram_128gb: {low: 120, high: 220, confidence: ESTIMATED}}
+    evidence_policy: {minimum_score: 55, minimum_compatibility_confidence: 0.7, required_fields: [capacity, ddr_generation, dimm_type], purchase_candidate_fields: [capacity, ddr_generation, dimm_type, seller, landed_cost]}
+    champion_categories: [PLATFORM_ECC]
+    scan_frequency_minutes: 180
+    watch_mode: true
+
+  - id: 4u_server_chassis
+    name: GPU-friendly 4U chassis
+    enabled: true
+    priority: 50
+    category: chassis
+    objective: Source a serviceable 4U rack chassis with full-height PCIe and an 8–16 HDD path.
+    required_capabilities: [4u, full_height_pcie, server_board_support]
+    preferred_capabilities: [hot_swap, gpu_friendly, 8_plus_bays]
+    search_terms: {EXACT: [4U server chassis GPU, Supermicro CSE-846, Supermicro CSE-847], FAMILY: [4U rackmount chassis hot swap], BUNDLE: [4U server chassis PSU backplane], DONOR: [4U storage server donor], BADLY_DESCRIBED: [large rack server case], AI_SUGGESTED: []}
+    price_guidance: {chassis: {low: 120, high: 350, confidence: ESTIMATED}}
+    evidence_policy: {minimum_score: 55, minimum_compatibility_confidence: 0.7, required_fields: [form_factor, pcie_height], purchase_candidate_fields: [form_factor, dimensions, seller, landed_cost]}
+    champion_categories: [STORAGE_NAS]
+    scan_frequency_minutes: 240
+    watch_mode: true
+
+  - id: sp3_cooler
+    name: SP3 CPU cooler
+    enabled: true
+    priority: 45
+    category: cooler
+    objective: Source a chassis-compatible SP3 cooler after platform selection.
+    required_capabilities: [sp3]
+    search_terms: {EXACT: [SP3 CPU cooler, EPYC SP3 heatsink], FAMILY: [AMD server CPU cooler], BUNDLE: [], DONOR: [], BADLY_DESCRIBED: [large AMD server heatsink], AI_SUGGESTED: []}
+    price_guidance: {cooler: {low: 30, high: 60, confidence: ESTIMATED}}
+    evidence_policy: {minimum_score: 50, minimum_compatibility_confidence: 0.7, required_fields: [socket], purchase_candidate_fields: [socket, dimensions, landed_cost]}
+    scan_frequency_minutes: 360
+    watch_mode: true
+
+  - id: phase1_cuda_gpu
+    name: Phase-1 CUDA GPU
+    enabled: true
+    priority: 40
+    category: gpu
+    objective: Find a low-cost tested CUDA-capable GPU without forcing the final high-VRAM purchase early.
+    required_capabilities: [cuda]
+    search_terms: {EXACT: [NVIDIA CUDA GPU tested, Tesla P4 tested], FAMILY: [NVIDIA workstation GPU], BUNDLE: [], DONOR: [workstation NVIDIA GPU], BADLY_DESCRIBED: [graphics card server], AI_SUGGESTED: []}
+    price_guidance: {phase1_gpu: {low: 70, high: 250, confidence: ESTIMATED}}
+    evidence_policy: {minimum_score: 55, minimum_compatibility_confidence: 0.7, required_fields: [model, working_condition], purchase_candidate_fields: [model, working_condition, seller, landed_cost]}
+    champion_categories: [PROFILE_DEFAULT]
+    scan_frequency_minutes: 240
+    watch_mode: true
+
+  - id: high_vram_nvidia_gpu
+    name: High-VRAM NVIDIA GPU
+    enabled: true
+    priority: 35
+    category: gpu
+    objective: Track strong tested 24GB+ NVIDIA opportunities for the eventual JARVIS Core.
+    required_capabilities: [nvidia, vram_24gb_plus, cuda]
+    search_terms: {EXACT: [RTX 3090 24GB tested, RTX 3090 Ti 24GB, RTX A5000 24GB, RTX A6000], FAMILY: [NVIDIA 24GB GPU], BUNDLE: [workstation RTX 3090], DONOR: [workstation A5000], BADLY_DESCRIBED: [large NVIDIA graphics card], AI_SUGGESTED: []}
+    price_guidance: {gpu: {low: 350, high: 900, confidence: ESTIMATED}}
+    evidence_policy: {minimum_score: 65, minimum_compatibility_confidence: 0.8, required_fields: [model, vram, working_condition], purchase_candidate_fields: [model, vram, working_condition, seller, landed_cost, testing]}
+    champion_categories: [HIGH_VRAM_GPU]
+    scan_frequency_minutes: 180
+    watch_mode: true
+
+  - id: server_psu
+    name: Server PSU
+    enabled: true
+    priority: 30
+    category: psu
+    objective: Track PSUs with the connectors and capacity required by the chosen board and GPU route.
+    required_capabilities: [server_board_power, gpu_connectors]
+    search_terms: {EXACT: [server PSU GPU 4U], FAMILY: [redundant server power supply], BUNDLE: [server PSU breakout cables], DONOR: [4U server PSU donor], BADLY_DESCRIBED: [large server power supply], AI_SUGGESTED: []}
+    evidence_policy: {minimum_score: 50, minimum_compatibility_confidence: 0.7, required_fields: [model, connectors], purchase_candidate_fields: [model, connectors, tested, landed_cost]}
+    scan_frequency_minutes: 720
+    watch_mode: true
+
+  - id: hba
+    name: Storage HBA
+    enabled: true
+    priority: 25
+    category: hba
+    objective: Track compatible commodity HBAs while preserving budget for platform-critical parts.
+    required_capabilities: [it_mode_path, storage_expansion]
+    search_terms: {EXACT: [LSI 9300-8i HBA, LSI 9200-8i IT mode], FAMILY: [SAS HBA IT mode], BUNDLE: [HBA cables], DONOR: [server HBA], BADLY_DESCRIBED: [server raid card], AI_SUGGESTED: []}
+    price_guidance: {hba: {low: 25, high: 60, confidence: ESTIMATED}}
+    evidence_policy: {minimum_score: 50, minimum_compatibility_confidence: 0.65, required_fields: [model], purchase_candidate_fields: [model, firmware_mode, landed_cost]}
+    champion_categories: [PROFILE_DEFAULT]
+    scan_frequency_minutes: 720
+    watch_mode: true
+
+  - id: 10gbe_nic
+    name: 10GbE NIC
+    enabled: true
+    priority: 22
+    category: nic
+    objective: Track compatible 10GbE networking without distracting from the core platform.
+    required_capabilities: [10gbe]
+    search_terms: {EXACT: [10GbE PCIe NIC SFP+, Intel X520], FAMILY: [server 10 gigabit network card], BUNDLE: [10GbE NIC transceivers], DONOR: [server 10GbE card], BADLY_DESCRIBED: [dual SFP server card], AI_SUGGESTED: []}
+    evidence_policy: {minimum_score: 50, minimum_compatibility_confidence: 0.65, required_fields: [model, link_type], purchase_candidate_fields: [model, link_type, tested, landed_cost]}
+    champion_categories: [PROFILE_DEFAULT]
+    scan_frequency_minutes: 720
+    watch_mode: true
+
+  - id: storage_chassis
+    name: Storage and NAS opportunity
+    enabled: true
+    priority: 20
+    category: storage
+    objective: Track serviceable 8–16 bay storage and donor-server opportunities.
+    required_capabilities: [8_plus_bays, hba_path]
+    search_terms: {EXACT: [12 bay storage server, 16 bay 4U server], FAMILY: [rackmount NAS chassis], BUNDLE: [storage server HBA caddies], DONOR: [Supermicro storage server donor], BADLY_DESCRIBED: [big server many hard drive bays], AI_SUGGESTED: []}
+    evidence_policy: {minimum_score: 55, minimum_compatibility_confidence: 0.65, required_fields: [bay_count, backplane], purchase_candidate_fields: [bay_count, backplane, dimensions, seller, landed_cost]}
+    champion_categories: [STORAGE_NAS]
+    scan_frequency_minutes: 480
+    watch_mode: true

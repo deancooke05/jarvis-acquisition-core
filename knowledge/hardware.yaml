@@ -1,0 +1,86 @@
+knowledge_version: "1.0.0"
+facts:
+  - id: h11ssl_rev1_rome
+    subject: Supermicro H11SSL-i
+    predicate: supports_epyc_7002
+    qualifier: {revision_major: 1}
+    value: false
+    source: Supermicro revision compatibility rule supplied in project brief
+  - id: h11ssl_rev2_rome
+    subject: Supermicro H11SSL-i
+    predicate: supports_epyc_7002
+    qualifier: {revision_major: 2}
+    value: true
+    source: Supermicro revision compatibility rule supplied in project brief
+  - id: epyc_7402_generation
+    subject: AMD EPYC 7402
+    predicate: generation
+    value: Rome/7002
+    source: AMD product-family fact supplied in project brief
+  - id: tesla_p4_vram
+    subject: NVIDIA Tesla P4
+    predicate: vram_gb
+    value: 8
+    source: Seed hardware fact supplied in project brief
+  - id: rtx_3090_vram
+    subject: NVIDIA RTX 3090
+    predicate: vram_gb
+    value: 24
+    source: Seed hardware fact supplied in project brief
+historical_references:
+  - subject: AMD EPYC 7402
+    value_gbp: 102
+    context: historical reference only; never a live price
+  - subject: AMD EPYC 7402 Bargain Hardware
+    value_gbp: 39
+    context: historical stock reference only; seller-specific unlocked evidence must not generalise
+  - subject: AMD EPYC 7402 Bargain Hardware
+    value_gbp: 30
+    context: later historical stock reference only
+  - subject: H11SSL-i Rev2
+    value_range_gbp: [300, 375]
+    context: approximate historical fixed-price market, not current truth
+component_patterns:
+  motherboards:
+    - {pattern: '(?i)\bH11SSL[- ]?i\b', manufacturer: Supermicro, model: H11SSL-i, socket: SP3, dimm_slots: 8, management: IPMI, form_factor: ATX}
+    - {pattern: '(?i)\bH12SSL(?:[- ]?i)?\b', manufacturer: Supermicro, model: H12SSL-i, socket: SP3, dimm_slots: 8, management: IPMI, form_factor: ATX}
+  cpus:
+    - {pattern: '(?i)\b(?:EPYC\s*)?7402P?\b', manufacturer: AMD, model: EPYC 7402, generation: Rome, cores: 24, threads: 48, socket: SP3}
+    - {pattern: '(?i)\b(?:EPYC\s*)?7302P?\b', manufacturer: AMD, model: EPYC 7302, generation: Rome, cores: 16, threads: 32, socket: SP3}
+    - {pattern: '(?i)\b(?:EPYC\s*)?7352\b', manufacturer: AMD, model: EPYC 7352, generation: Rome, cores: 24, threads: 48, socket: SP3}
+    - {pattern: '(?i)\b(?:EPYC\s*)?7452\b', manufacturer: AMD, model: EPYC 7452, generation: Rome, cores: 32, threads: 64, socket: SP3}
+    - {pattern: '(?i)\b(?:EPYC\s*)?7502P?\b', manufacturer: AMD, model: EPYC 7502, generation: Rome, cores: 32, threads: 64, socket: SP3}
+    - {pattern: '(?i)\b(?:EPYC\s*)?7532\b', manufacturer: AMD, model: EPYC 7532, generation: Rome, cores: 32, threads: 64, socket: SP3}
+    - {pattern: '(?i)\b(?:EPYC\s*)?7542\b', manufacturer: AMD, model: EPYC 7542, generation: Rome, cores: 32, threads: 64, socket: SP3}
+  gpus:
+    - {pattern: '(?i)\bRTX\s*3090\s*Ti\b', manufacturer: NVIDIA, model: RTX 3090 Ti, vram_gb: 24}
+    - {pattern: '(?i)\bRTX\s*3090\b', manufacturer: NVIDIA, model: RTX 3090, vram_gb: 24}
+    - {pattern: '(?i)\bRTX\s*A5000\b', manufacturer: NVIDIA, model: RTX A5000, vram_gb: 24}
+    - {pattern: '(?i)\bRTX\s*A6000\b', manufacturer: NVIDIA, model: RTX A6000, vram_gb: 48}
+    - {pattern: '(?i)\bTesla\s*P4\b', manufacturer: NVIDIA, model: Tesla P4, vram_gb: 8}
+  servers:
+    - {pattern: '(?i)\b(?:AS-)?1013S-MTR\b', manufacturer: Supermicro, model: AS-1013S-MTR}
+    - {pattern: '(?i)\b(?:1U|2U|4U)\s+(?:rackmount\s+)?(?:EPYC\s+)?server\b', model: Rack server}
+  workstations:
+    - {pattern: '(?i)\b(?:Dell Precision|HP Z|Lenovo ThinkStation)\s*[A-Z0-9-]*\s*workstation\b', model: Workstation}
+  chassis:
+    - {pattern: '(?i)\bCSE[- ]?(?:846|847)\b', manufacturer: Supermicro, model: Supermicro 4U storage chassis, rack_units: 4, form_factor: rackmount_4u}
+    - {pattern: '(?i)\b4U\s+(?:rackmount\s+)?(?:server\s+)?chassis\b', model: 4U rack chassis, rack_units: 4, form_factor: rackmount_4u}
+  coolers:
+    - {pattern: '(?i)\b(?:SP3|EPYC)\s+(?:CPU\s+)?(?:cooler|heatsink)\b', model: SP3 CPU cooler, socket: SP3}
+  psus:
+    - {pattern: '(?i)\b(?:[5-9]\d{2}|1\d{3})\s*W(?:att)?\s+(?:server\s+)?(?:PSU|power supply)\b', model: Server PSU}
+    - {pattern: '(?i)\bredundant\s+(?:server\s+)?(?:PSU|power suppl(?:y|ies))\b', model: Redundant server PSU}
+  storage:
+    - {pattern: '(?i)\b\d+(?:\.\d+)?\s*(?:TB|GB)\s+(?:NVMe|SSD|HDD)\b', model: Storage device}
+    - {pattern: '(?i)\b(?:NVMe|SATA|SAS)\s+(?:boot\s+)?(?:SSD|drive)\b', model: Storage device}
+  nics:
+    - {pattern: '(?i)\bIntel\s+X5[245]0(?:-T2|-DA2)?\b', manufacturer: Intel, model: Intel 10GbE NIC, speed_gbps: 10}
+    - {pattern: '(?i)\b(?:10GbE|10\s*Gigabit)\s+(?:PCIe\s+)?NIC\b', model: 10GbE NIC, speed_gbps: 10}
+  backplanes:
+    - {pattern: '(?i)\bBPN-SAS[23]-[A-Z0-9-]+\b', manufacturer: Supermicro, model: SAS backplane}
+    - {pattern: '(?i)\bSAS[23]?\s+(?:hot[- ]swap\s+)?backplane\b', model: SAS backplane}
+  caddies:
+    - {pattern: '(?i)\b(?:drive|HDD|SSD)\s+(?:cadd(?:y|ies)|trays?)\b', model: Drive caddy}
+  hbas:
+    - {pattern: '(?i)\b(?:LSI|Broadcom)\s*(?:SAS)?\s*9[23]00[- ]?8i\b', manufacturer: Broadcom/LSI, model: SAS HBA}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+{% set listing = detail.listing %}
+{% set score = detail.scores[0] if detail.scores else none %}
+<section class="status-strip">
+  <span class="status">{{ listing.marketplace }}</span><span class="status">{{ listing.status }}</span>
+  <span class="status {{ 'warn' if listing.candidate_state == 'WAITING_FOR_EVIDENCE' else 'good' }}">{{ listing.candidate_state }}</span>
+  {% if score %}<span class="status verdict">BUY · {{ score.buy_verdict }}</span>{% endif %}
+</section>
+<section class="metrics-grid">
+  <article class="metric"><small>Item price</small><strong>{% if listing.item_price is not none %}£{{ listing.item_price }}{% else %}UNKNOWN{% endif %}</strong></article>
+  <article class="metric"><small>UK landed range</small><strong>{% if listing.landed_cost_low is not none %}£{{ listing.landed_cost_low }}–£{{ listing.landed_cost_high }}{% else %}UNKNOWN{% endif %}</strong></article>
+  <article class="metric"><small>Overall score</small><strong>{{ score.overall if score else '—' }}</strong></article>
+  <article class="metric"><small>Risk score</small><strong>{{ score.risk if score else '—' }}</strong></article>
+</section>
+<section class="split">
+  <article class="panel">
+    <div class="panel-title"><h2>Source listing</h2><a href="{{ listing.canonical_url }}" rel="noopener noreferrer">Open marketplace</a></div>
+    <dl class="key-values">
+      <dt>Condition</dt><dd>{{ listing.condition }}</dd><dt>Location</dt><dd>{{ listing.item_location or 'UNKNOWN' }}</dd>
+      <dt>Seller</dt><dd>{{ detail.seller.name if detail.seller else 'UNKNOWN' }}</dd><dt>Feedback</dt><dd>{% if detail.seller %}{{ detail.seller.feedback_percentage or 'UNKNOWN' }}% / {{ detail.seller.feedback_count or 'UNKNOWN' }}{% else %}UNKNOWN{% endif %}</dd>
+      <dt>Returns</dt><dd>{{ listing.returns or 'UNKNOWN' }}</dd><dt>Verified</dt><dd>{{ listing.last_verified or 'NEVER' }}</dd>
+    </dl>
+    <h3>Description</h3><p class="description">{{ detail.raw_description }}</p>
+    {% if listing.manual_notes %}<h3>Human notes</h3><p>{{ listing.manual_notes }}</p>{% endif %}
+    <p><strong>Matched profiles:</strong> {{ detail.matched_profiles|join(', ') }}</p>
+  </article>
+  <article class="panel">
+    <h2>Decision explanation</h2>
+    {% if score %}
+    <div class="score-grid">
+      {% for label, value in [('Deal',score.deal),('JARVIS fit',score.jarvis_fit),('Seller',score.seller_confidence),('Compatibility',score.compatibility),('Evidence',score.evidence),('Risk',score.risk),('Opportunity',score.opportunity_cost)] %}
+      <div><span>{{ label }}</span><meter min="0" max="100" value="{{ value }}"></meter><strong>{{ value }}</strong></div>{% endfor %}
+    </div>
+    {% for explanation in score.explanation %}<p>{{ explanation }}</p>{% endfor %}
+    {% if score.blockers %}<div class="callout danger"><strong>Hard blockers</strong>{{ score.blockers|join(', ') }}</div>{% endif %}
+    {% if score.missing_evidence %}<div class="callout warn"><strong>Missing evidence</strong>{{ score.missing_evidence|join(', ') }}</div>{% endif %}
+    {% else %}<p class="empty">No deterministic score is stored.</p>{% endif %}
+  </article>
+</section>
+{% if detail.images %}<section class="panel"><h2>Listing images</h2><div class="images">{% for image in detail.images %}<figure><img src="{{ '/api/v1/images/' ~ image.id ~ '/content' if image.source_url.startswith('manual-upload://') else image.source_url }}" alt="Listing image {{ image.position + 1 }}" loading="lazy" referrerpolicy="no-referrer"><figcaption>Image {{ image.position + 1 }} · {{ image.status }}</figcaption></figure>{% endfor %}</div></section>{% endif %}
+<section class="split">
+  <article class="panel"><h2>Equivalent-build economics</h2>{% if score %}<pre>{{ score.economics|tojson(indent=2) }}</pre>{% endif %}</article>
+  <article class="panel"><h2>Parsed components</h2>{% if score %}<pre>{{ score.components|tojson(indent=2) }}</pre>{% endif %}</article>
+</section>
+<section class="panel"><h2>Champion comparison</h2>{% if detail.champion_comparisons %}<div class="table-wrap"><table><thead><tr><th>Profile</th><th>Category</th><th>Current champion</th><th>Champion cost</th><th>Candidate cost</th><th>Difference</th><th>Confidence</th><th>Reason</th></tr></thead><tbody>{% for comparison in detail.champion_comparisons %}<tr><td>{{ comparison.profile_id }}</td><td>{{ comparison.category }}</td><td>{% if comparison.is_this_listing %}<strong>THIS LISTING</strong>{% else %}<a href="/listings/{{ comparison.champion_listing_id }}">{{ comparison.champion_listing_id }}</a>{% endif %}</td><td>{{ comparison.champion_cost_high if comparison.champion_cost_high is not none else 'UNKNOWN' }}</td><td>{{ comparison.candidate_cost_high if comparison.candidate_cost_high is not none else 'UNKNOWN' }}</td><td>{{ comparison.difference if comparison.difference is not none else 'UNKNOWN' }}</td><td>{{ '%.0f%%'|format(comparison.confidence * 100) }}</td><td>{{ comparison.reason }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">No current champion exists for the matched profiles.</p>{% endif %}</section>
+<section class="split">
+  <article class="panel"><h2>Evidence</h2>{% for evidence in detail.evidence %}<div class="evidence"><strong>{{ evidence.field }}</strong><span>{{ evidence.source }} · {{ '%.0f'|format(evidence.confidence * 100) }}%</span><code>{{ evidence.value }}</code></div>{% else %}<p class="empty">No evidence recorded.</p>{% endfor %}</article>
+  <article class="panel"><h2>Timeline</h2>{% for event in detail.events %}<div class="timeline"><time>{{ event.created_at }}</time><strong>{{ event.type }}</strong><span>{{ event.reason or '' }}</span></div>{% else %}<p class="empty">No history recorded.</p>{% endfor %}</article>
+</section>
+<section class="split">
+  <article class="panel"><h2>AI assessments</h2>{% for assessment in detail.ai_assessments %}<pre>{{ assessment|tojson(indent=2) }}</pre>{% else %}<p class="empty">No AI assessment stored. Deterministic analysis remains active.</p>{% endfor %}</article>
+  <article class="panel"><h2>Seller thread & drafts</h2><div class="inline-actions"><form method="post" action="/listings/{{ listing.id }}/seller-question-draft"><button>CREATE QUESTION DRAFT</button></form><form method="post" action="/listings/{{ listing.id }}/seller-offer-draft"><button>CREATE OFFER DRAFT</button></form></div>{% for message in detail.seller_messages %}<div class="evidence"><strong>{{ message.type }} · {{ message.direction }} · {{ message.status }}</strong><textarea id="draft-{{ message.id }}" rows="6">{{ message.body }}</textarea>{% if message.direction == 'OUTBOUND_DRAFT' %}<button type="button" onclick="navigator.clipboard.writeText(document.getElementById('draft-{{ message.id }}').value)">COPY</button><form method="post" action="/seller-drafts/{{ message.id }}/review"><input type="hidden" name="actor" value="dashboard-user"><textarea name="edited_body" rows="4">{{ message.body }}</textarea><button name="decision" value="APPROVED">APPROVE</button><button name="decision" value="EDITED">SAVE EDIT</button><button name="decision" value="REJECTED">REJECT</button></form>{% endif %}</div>{% else %}<p class="empty">No seller messages or drafts.</p>{% endfor %}<p class="empty">Nothing here sends a seller message or offer; approved drafts are still copied and sent manually.</p></article>
+</section>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel narrow">
+  <p>Manual candidates use the same parser, economics, score, evidence, and Champion Ledger as marketplace results.</p>
+  <form method="post" enctype="multipart/form-data" class="form-grid">
+    <label>Profile<select name="profile_id" required>{% for profile in profiles %}<option value="{{ profile.id }}">{{ profile.name }}</option>{% endfor %}</select></label>
+    <label>Marketplace<select name="marketplace"><option value="MANUAL">Manual / other</option><option value="GUMTREE">Gumtree</option><option value="FACEBOOK_MARKETPLACE">Facebook Marketplace</option><option value="ALIBABA">Alibaba</option><option value="ALIEXPRESS">AliExpress</option><option value="EBAY_UK">eBay UK</option></select></label>
+    <label class="full">Public URL<input name="url" type="url" required placeholder="https://…"></label>
+    <label class="full">Title<input name="title" required maxlength="1000"></label>
+    <label>Item price (GBP)<input name="price" type="number" min="0" step="0.01"></label>
+    <label>Shipping (blank = unknown)<input name="shipping" type="number" min="0" step="0.01"></label>
+    <label>Seller<input name="seller_name"></label><label>Location<input name="item_location"></label>
+    <label class="full">Description<textarea name="description" rows="8"></textarea></label>
+    <label class="full">Human notes<textarea name="notes" rows="3"></textarea></label>
+    <label class="full">Optional screenshot/photo (JPEG, PNG, or WebP; size-limited)<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <div class="full form-actions"><button type="submit">Import and analyse</button><span>No message, offer, bid, or purchase will be sent.</span></div>
+  </form>
+</section>
+{% endblock %}

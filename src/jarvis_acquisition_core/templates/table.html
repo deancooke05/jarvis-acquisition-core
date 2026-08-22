@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel table-panel">
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <thead><tr>{% for column in columns %}<th>{{ column.replace('_', ' ') }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in rows %}<tr>
+        {% for column in columns %}<td>
+          {% set value = row.get(column) %}
+          {% if loop.first and link_field and row.get(link_field) %}<a href="{{ link_prefix }}{{ row.get(link_field) }}">{{ value }}</a>
+          {% elif value is mapping or (value is iterable and value is not string) %}<code>{{ value }}</code>
+          {% elif value is none %}<span class="unknown">UNKNOWN</span>
+          {% else %}{{ value }}{% endif %}
+        </td>{% endfor %}
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="empty">No records yet.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <div class="json-tree">
+  {% for key, value in metrics.items() %}
+    <div class="json-row"><strong>{{ key.replace('_', ' ') }}</strong>
+      {% if value is mapping %}<pre>{{ value|tojson(indent=2) }}</pre>
+      {% elif value is none %}<span class="unknown">UNKNOWN / NOT YET RECORDED</span>
+      {% else %}<span>{{ value }}</span>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}

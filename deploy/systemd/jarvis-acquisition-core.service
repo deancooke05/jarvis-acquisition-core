@@ -1,0 +1,34 @@
+[Unit]
+Description=JARVIS Acquisition Core
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jarvis-acq
+Group=jarvis-acq
+WorkingDirectory=/opt/jarvis-acquisition-core
+EnvironmentFile=/var/lib/jarvis-acquisition/acquisition.env
+ExecStartPre=/opt/jarvis-acquisition-core/.venv/bin/jarvis-acq init
+ExecStart=/opt/jarvis-acquisition-core/.venv/bin/jarvis-acq serve
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/jarvis-acquisition
+
+[Install]
+WantedBy=multi-user.target
